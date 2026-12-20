@@ -34,6 +34,7 @@ interface DeckTextSurface {
   readonly title: string;
   readonly domain: string;
   readonly summary: string;
+  readonly quickGuide: { readonly howToPlay: string; readonly whatToWatch: string };
   readonly invariantFormula: string;
   readonly wgslComputeSource: string;
   readonly controls: readonly DeckControl[];
@@ -153,6 +154,9 @@ describe("Deck 3: jbeamFfbDeck (2000 Hz JBeam & Sim-Racing FFB)", () => {
 
     expect(state.ffbPeakNm).toBeLessThanOrEqual(4.0001);
     expect(state.ffbClipRatio).toBeGreaterThan(0);
+
+    jbeamFfbDeck.applyAction?.(state, "pluck-hub", params);
+    expect(Number.isFinite(state.latestFfbNm)).toBe(true);
   });
 });
 
@@ -256,6 +260,27 @@ describe("Deck 4: vramSuballocDeck (Vulkan VRAM Sub-Allocator & 4 KB Page Heatma
     expect(toggleState.overlapCount).toBe(0);
   });
 
+  it("supports live hover inspection (isPressed=false) on both 16 MB strip and 64x64 heatmap without mutating allocations", () => {
+    const params = vramSuballocDeck.defaultParams();
+    const state = vramSuballocDeck.createState(818, params);
+    const liveCountBefore = state.allocations.length;
+    const allocOpsBefore = state.totalAllocs;
+    const freeOpsBefore = state.totalFrees;
+
+    // Hover across top 16 MB strip (x ~= 50%, y ~= 75px / 540px)
+    vramSuballocDeck.handlePointer?.(state, 0.5, 75 / 540, false, params);
+    const stripPage = state.inspectedPage;
+    expect(stripPage).toBeGreaterThan(1500);
+    expect(stripPage).toBeLessThan(2600);
+
+    // Hover across 64x64 page heatmap (x ~= 120px / 960px, y ~= 250px / 540px)
+    vramSuballocDeck.handlePointer?.(state, 120 / 960, 250 / 540, false, params);
+    expect(state.inspectedPage).not.toBe(stripPage);
+    expect(state.allocations.length).toBe(liveCountBefore);
+    expect(state.totalAllocs).toBe(allocOpsBefore);
+    expect(state.totalFrees).toBe(freeOpsBefore);
+  });
+
   it("renders both decks cleanly onto a 960x540 canvas and enforces clean UI copy constraints", () => {
     const ctx = createMockCanvasContext();
     const emDash = String.fromCharCode(0x2014);
@@ -292,6 +317,8 @@ describe("Deck 4: vramSuballocDeck (Vulkan VRAM Sub-Allocator & 4 KB Page Heatma
         deck.title,
         deck.domain,
         deck.summary,
+        deck.quickGuide.howToPlay,
+        deck.quickGuide.whatToWatch,
         deck.invariantFormula,
         deck.wgslComputeSource,
         ...deck.controls.map((c) => c.label),

@@ -42,6 +42,11 @@ export interface DeckPreset {
   readonly params: DeckParams;
 }
 
+export interface DeckQuickGuide {
+  readonly howToPlay: string;
+  readonly whatToWatch: string;
+}
+
 export type MetricStatus = "ok" | "warn" | "alarm";
 
 export interface DeckMetric {
@@ -64,6 +69,7 @@ export interface SimulationDeck<S = unknown> {
   readonly title: string;
   readonly domain: string;
   readonly summary: string;
+  readonly quickGuide: DeckQuickGuide;
   readonly unifiedRepos: readonly string[];
   readonly invariantFormula: string;
   readonly wgslComputeSource: string;
@@ -74,6 +80,8 @@ export interface SimulationDeck<S = unknown> {
   createState(seed: number, params: DeckParams): S;
   step(state: S, params: DeckParams, substeps?: number): void;
   applyAction?(state: S, actionId: string, params: DeckParams): void;
+  isAutoPaused?(state: S): boolean;
+  clearAutoPause?(state: S): void;
   handlePointer?(
     state: S,
     normX: number,

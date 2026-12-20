@@ -403,6 +403,9 @@ export function fft1dUnitaryInPlace(re: Float64Array, im: Float64Array, inverse:
   }
 }
 
+let fallbackScratchRe = new Float64Array(OPTICS_SIZE);
+let fallbackScratchIm = new Float64Array(OPTICS_SIZE);
+
 /**
  * Unitary 2D Cooley-Tukey Radix-2 FFT in place on a square size x size Float64Array buffer.
  */
@@ -414,8 +417,14 @@ export function fft2dUnitaryInPlace(
   scratchRe?: Float64Array,
   scratchIm?: Float64Array,
 ): void {
-  const lineRe = scratchRe?.length === size ? scratchRe : new Float64Array(size);
-  const lineIm = scratchIm?.length === size ? scratchIm : new Float64Array(size);
+  if (scratchRe === undefined && fallbackScratchRe.length !== size) {
+    fallbackScratchRe = new Float64Array(size);
+  }
+  if (scratchIm === undefined && fallbackScratchIm.length !== size) {
+    fallbackScratchIm = new Float64Array(size);
+  }
+  const lineRe = scratchRe?.length === size ? scratchRe : fallbackScratchRe;
+  const lineIm = scratchIm?.length === size ? scratchIm : fallbackScratchIm;
 
   for (let r = 0; r < size; r += 1) {
     const rowBase = r * size;
@@ -856,6 +865,58 @@ function drawPanelFrame(
   ctx.fillText(subtitle, x + 12, y + 36);
 }
 
+function measureMonoTextWidth(ctx: CanvasRenderingContext2D, text: string): number {
+  if (typeof ctx.measureText === "function") {
+    return ctx.measureText(text).width;
+  }
+  return text.length * 6.1;
+}
+
+function drawMiniVisualKey(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  lut: readonly string[],
+  lowLabel: string,
+  highLabel: string,
+  lines: readonly string[],
+): void {
+  ctx.fillStyle = "#080d15";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "#1f2e45";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+  const barX = x + 10;
+  const barY = y + 10;
+  const barW = Math.max(40, w - 20);
+  const barH = 9;
+  const steps = 32;
+  for (let i = 0; i < steps; i += 1) {
+    const cIdx = Math.min(255, Math.round((i / (steps - 1)) * 255));
+    ctx.fillStyle = lut[cIdx] ?? "rgb(0,0,0)";
+    const sx = barX + (i / steps) * barW;
+    ctx.fillRect(sx, barY, Math.ceil(barW / steps) + 1, barH);
+  }
+
+  ctx.font = "10px JetBrains Mono, Consolas, monospace";
+  ctx.fillStyle = "#8cc4ff";
+  ctx.fillText(lowLabel, barX, barY + 21);
+  const hiW = measureMonoTextWidth(ctx, highLabel);
+  ctx.fillText(highLabel, Math.max(barX + 80, barX + barW - hiW), barY + 21);
+
+  ctx.font = "10.5px JetBrains Mono, Consolas, monospace";
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) {
+      continue;
+    }
+    ctx.fillStyle = i === lines.length - 1 ? "#7dd3fc" : "#b8c7dc";
+    ctx.fillText(line, barX, barY + 40 + i * 16);
+  }
+}
 function drawConvergenceChart(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -934,20 +995,25 @@ function drawConvergenceChart(
       ctx.stroke();
     }
 
-    ctx.font = "10.5px JetBrains Mono, Consolas, monospace";
+    ctx.font = "10px JetBrains Mono, Consolas, monospace";
+    const resStr = `Res:${state.residualNorm.toFixed(2)}`;
+    const flrStr = `Floor:${state.morozovFloor.toFixed(2)}`;
+    const errStr = `RelErr:${(state.relativeL2Error * 100).toFixed(1)}%`;
+
     ctx.fillStyle = state.residualNorm < state.morozovFloor ? "#f87272" : "#8cc4ff";
-    ctx.fillText(`||Rx-y||=${state.residualNorm.toFixed(2)}`, x + 10, y + 14);
+    ctx.fillText(resStr, x + 8, y + 14);
     ctx.fillStyle = "#fbbd23";
-    ctx.fillText(`Floor=${state.morozovFloor.toFixed(2)}`, x + 118, y + 14);
+    ctx.fillText(flrStr, x + Math.floor(w * 0.34), y + 14);
     ctx.fillStyle = "#36d399";
-    ctx.fillText(`RelErr=${(state.relativeL2Error * 100).toFixed(1)}%`, x + 210, y + 14);
+    const errW = measureMonoTextWidth(ctx, errStr);
+    ctx.fillText(errStr, Math.max(x + 150, x + w - 8 - errW), y + 14);
 
     ctx.fillStyle = "#93a6c2";
     const statusNote =
       state.residualNorm < state.morozovFloor && state.cachedNoiseSigma > 0
         ? "OVERFITTING NOISE (< MOROZOV FLOOR)"
-        : "Morozov Discrepancy Trajectory";
-    ctx.fillText(statusNote, x + 10, y + h - 5);
+        : "Blue: Residual | Yellow: Noise Floor";
+    ctx.fillText(statusNote, x + 8, y + h - 5);
   } else {
     const corrHist = state.correlationHistory;
     const padL = 10;
@@ -975,13 +1041,16 @@ function drawConvergenceChart(
       ctx.stroke();
     }
 
-    ctx.font = "10.5px JetBrains Mono, Consolas, monospace";
+    ctx.font = "10px JetBrains Mono, Consolas, monospace";
+    const corrStr = `Focal Corr:${(state.focalCorrelation * 100).toFixed(1)}%`;
+    const energyStr = `Parseval E:${state.focalEnergy.toFixed(4)}`;
     ctx.fillStyle = "#36d399";
-    ctx.fillText(`Focal Corr=${(state.focalCorrelation * 100).toFixed(1)}%`, x + 10, y + 14);
+    ctx.fillText(corrStr, x + 8, y + 14);
     ctx.fillStyle = "#8cc4ff";
-    ctx.fillText(`Parseval E=${state.focalEnergy.toFixed(5)}`, x + 148, y + 14);
+    const energyW = measureMonoTextWidth(ctx, energyStr);
+    ctx.fillText(energyStr, Math.max(x + 135, x + w - 8 - energyW), y + 14);
     ctx.fillStyle = "#93a6c2";
-    ctx.fillText("Drag mouse on Phase Mask to inject aberration", x + 10, y + h - 5);
+    ctx.fillText("Drag Panel 1 to paint phase aberrations", x + 8, y + h - 5);
   }
 }
 
@@ -1176,6 +1245,12 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
   domain: "Computational Imaging & Inverse Problems",
   summary:
     "Reconstructs a 48x48 biomedical phantom from noisy sparse-angle Radon projections against the Morozov discrepancy floor, and optimizes a 64x64 diffractive aperture phase mask via a unitary 2D Radix-2 FFT Fraunhofer propagator.",
+  quickGuide: {
+    howToPlay:
+      "Click Trigger Noise Overfitting (Lambda=0) to watch an unregularized CT scan amplify detector noise, then click Set Morozov Balanced Regularization. Switch to Wave-Optics mode and drag Panel 1 to paint phase aberrations.",
+    whatToWatch:
+      "In Tomography, once the blue residual curve drops below the dashed yellow Morozov noise floor, the solver is fitting random noise and true image error rises. In Wave-Optics, the 2D FFT reshapes laser phase while conserving exact Parseval wave energy.",
+  },
   unifiedRepos: ["differentiable-optics", "sparse-tomography-lab", "inverse-uq-bench"],
   invariantFormula:
     "Morozov Floor: ||R x - y||_2 >= tau * sqrt(m) * sigma (tau = 1.02) | Unitary 2D FFT Parseval: sum |u(x,y)|^2 == sum |U(kx,ky)|^2",
@@ -1408,8 +1483,10 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
 
     const innerPad = 12;
     const headerH = 46;
-    const imgSize = Math.min(panelW - innerPad * 2, panelH - headerH - 36);
-    const imgOffsetX = Math.floor((panelW - imgSize) * 0.5);
+    const squareBox = Math.min(panelW - innerPad * 2, Math.floor((panelH - headerH - 28) * 0.62));
+    const squareOffsetX = Math.floor((panelW - squareBox) * 0.5);
+    const keyY = py + headerH + squareBox + 14;
+    const keyH = Math.max(80, py + panelH - keyY - 10);
 
     if (mode === "tomography") {
       drawPanelFrame(
@@ -1426,20 +1503,28 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         state.xTrue,
         PHANTOM_SIZE,
         PHANTOM_SIZE,
-        p1x + imgOffsetX,
-        py + headerH + 8,
-        imgSize,
-        imgSize,
+        p1x + squareOffsetX,
+        py + headerH + 4,
+        squareBox,
+        squareBox,
         0.0,
         1.0,
         INFERNO_LUT,
       );
-      ctx.fillStyle = "#93a6c2";
-      ctx.font = "11px JetBrains Mono, Consolas, monospace";
-      ctx.fillText(
-        "Multi-ellipse cortical + lesion attenuation",
-        p1x + 12,
-        py + panelH - 12,
+      drawMiniVisualKey(
+        ctx,
+        p1x + innerPad,
+        keyY,
+        panelW - innerPad * 2,
+        keyH,
+        INFERNO_LUT,
+        "0.0 Air/Void",
+        "1.0 Dense Bone",
+        [
+          "True slice inside the CT scanner.",
+          "Hidden from solver; scores RelErr.",
+          "Drag Panel 1 to add test artifact.",
+        ],
       );
 
       let maxSino = 0.5;
@@ -1463,20 +1548,28 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         state.sinogramNoisy,
         NUM_DETECTORS,
         state.radon.numAngles,
-        p2x + imgOffsetX,
-        py + headerH + 8,
-        imgSize,
-        imgSize,
+        p2x + squareOffsetX,
+        py + headerH + 4,
+        squareBox,
+        squareBox,
         -0.1,
         maxSino,
         INFERNO_LUT,
       );
-      ctx.fillStyle = "#93a6c2";
-      ctx.font = "11px JetBrains Mono, Consolas, monospace";
-      ctx.fillText(
-        `Measurements m = ${state.radon.numRows} (< ${PHANTOM_SIZE * PHANTOM_SIZE} px)`,
-        p2x + 12,
-        py + panelH - 12,
+      drawMiniVisualKey(
+        ctx,
+        p2x + innerPad,
+        keyY,
+        panelW - innerPad * 2,
+        keyH,
+        INFERNO_LUT,
+        "Low Ray Sum",
+        `Max=${maxSino.toFixed(1)}`,
+        [
+          `Each row = 1 X-ray angle (${state.radon.numAngles} views).`,
+          `m=${state.radon.numRows} noisy rays vs 2,304 px.`,
+          "Morozov Floor = expected noise norm.",
+        ],
       );
 
       const regLambda = numParam(params, "regLambda", 0.04);
@@ -1489,30 +1582,26 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         "3. Reconstruction & Morozov Curve",
         `Iter ${state.tomoIteration} | lambda=${regLambda.toFixed(3)} | PSNR=${state.psnrDb.toFixed(1)} dB`,
       );
-      const reconBox = Math.min(panelW - innerPad * 2, Math.floor((panelH - headerH - 28) * 0.62));
-      const reconOffsetX = Math.floor((panelW - reconBox) * 0.5);
       drawScalarGrid(
         ctx,
         state.xRecon,
         PHANTOM_SIZE,
         PHANTOM_SIZE,
-        p3x + reconOffsetX,
+        p3x + squareOffsetX,
         py + headerH + 4,
-        reconBox,
-        reconBox,
+        squareBox,
+        squareBox,
         0.0,
         1.05,
         INFERNO_LUT,
       );
 
-      const chartY = py + headerH + reconBox + 14;
-      const chartH = py + panelH - chartY - 10;
       drawConvergenceChart(
         ctx,
         p3x + innerPad,
-        chartY,
+        keyY,
         panelW - innerPad * 2,
-        Math.max(80, chartH),
+        keyH,
         state,
         mode,
       );
@@ -1531,17 +1620,29 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         state.phaseMask,
         OPTICS_SIZE,
         OPTICS_SIZE,
-        p1x + imgOffsetX,
-        py + headerH + 8,
-        imgSize,
-        imgSize,
+        p1x + squareOffsetX,
+        py + headerH + 4,
+        squareBox,
+        squareBox,
         -Math.PI,
         Math.PI,
         PHASE_CYCLIC_LUT,
       );
-      ctx.fillStyle = "#93a6c2";
-      ctx.font = "11px JetBrains Mono, Consolas, monospace";
-      ctx.fillText("Click or drag here to paint phase aberration", p1x + 12, py + panelH - 12);
+      drawMiniVisualKey(
+        ctx,
+        p1x + innerPad,
+        keyY,
+        panelW - innerPad * 2,
+        keyH,
+        PHASE_CYCLIC_LUT,
+        "-pi rad",
+        "+pi rad",
+        [
+          "Phase delay mask [-pi, pi] across pupil.",
+          "2D FFT tunes phase to shape far-field.",
+          "Drag Panel 1 to paint phase aberrations.",
+        ],
+      );
 
       let maxTarget = 1e-6;
       for (const v of state.targetIntensity) {
@@ -1563,17 +1664,29 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         state.targetIntensity,
         OPTICS_SIZE,
         OPTICS_SIZE,
-        p2x + imgOffsetX,
-        py + headerH + 8,
-        imgSize,
-        imgSize,
+        p2x + squareOffsetX,
+        py + headerH + 4,
+        squareBox,
+        squareBox,
         0.0,
         maxTarget,
         INFERNO_LUT,
       );
-      ctx.fillStyle = "#93a6c2";
-      ctx.font = "11px JetBrains Mono, Consolas, monospace";
-      ctx.fillText("Normalized focal power sum(I_target) = 1.0", p2x + 12, py + panelH - 12);
+      drawMiniVisualKey(
+        ctx,
+        p2x + innerPad,
+        keyY,
+        panelW - innerPad * 2,
+        keyH,
+        INFERNO_LUT,
+        "0.0 Dark",
+        "Peak Focal Power",
+        [
+          "Desired far-field laser diffraction trap.",
+          "Unitary 2D FFT redirects wave energy",
+          "losslessly (sum |u|^2 = sum |U|^2 = 1).",
+        ],
+      );
 
       let maxFocal = maxTarget;
       for (const v of state.focalIntensity) {
@@ -1590,30 +1703,26 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         "3. Diffracted Focal Plane |F(A e^{i phi})|^2",
         `GS Iter ${state.opticsIteration} | Corr ${(state.focalCorrelation * 100).toFixed(1)}%`,
       );
-      const focalBox = Math.min(panelW - innerPad * 2, Math.floor((panelH - headerH - 28) * 0.62));
-      const focalOffsetX = Math.floor((panelW - focalBox) * 0.5);
       drawScalarGrid(
         ctx,
         state.focalIntensity,
         OPTICS_SIZE,
         OPTICS_SIZE,
-        p3x + focalOffsetX,
+        p3x + squareOffsetX,
         py + headerH + 4,
-        focalBox,
-        focalBox,
+        squareBox,
+        squareBox,
         0.0,
         maxFocal * 0.85,
         INFERNO_LUT,
       );
 
-      const chartY = py + headerH + focalBox + 14;
-      const chartH = py + panelH - chartY - 10;
       drawConvergenceChart(
         ctx,
         p3x + innerPad,
-        chartY,
+        keyY,
         panelW - innerPad * 2,
-        Math.max(80, chartH),
+        keyH,
         state,
         mode,
       );

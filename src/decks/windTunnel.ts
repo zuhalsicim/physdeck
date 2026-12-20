@@ -79,6 +79,8 @@ export interface WindTunnelState {
   lastPaintY: number;
   readonly rgbaBuffer: Uint8ClampedArray;
   offscreenCanvas: HTMLCanvasElement | null;
+  offscreenCtx: CanvasRenderingContext2D | null;
+  cachedImageData: ImageData | null;
 }
 
 const WIND_TUNNEL_WGSL = `struct LbmParams {
@@ -808,6 +810,12 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
   domain: "Computational Fluid Dynamics",
   summary:
     "Regularized D2Q9 BGK lattice-Boltzmann wind tunnel comparing momentum-exchange drag across a 120x64 fine lattice and a 60x32 staircase-discretized coarse lattice to measure sub-cell shape-ranking sensitivity.",
+  quickGuide: {
+    howToPlay:
+      "Drag across the wind tunnel to draw solid walls (or toggle erase mode), switch between Cylinder, Airfoil, and Wedge, and try Karman Vortex Street.",
+    whatToWatch:
+      "Blue and amber swirls show opposite fluid spin. Watch Fine vs Coarse Drag Ordering: halving grid resolution turns smooth curves into jagged steps that can shift shape drag rankings.",
+  },
   unifiedRepos: ["tunnel-taught"],
   invariantFormula:
     "f_i(x + c_i, t + 1) = f_i^eq + (1 - 1/tau) f_i^(1),  rho = sum_i f_i,  F = sum_{x_b, i} 2 c_i f_i",
@@ -935,13 +943,24 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
     }
 
     let offscreenCanvas: HTMLCanvasElement | null = null;
+    let offscreenCtx: CanvasRenderingContext2D | null = null;
+    let cachedImageData: ImageData | null = null;
     const isJsdom =
       typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("jsdom");
     if (typeof document !== "undefined" && !isJsdom) {
       offscreenCanvas = document.createElement("canvas");
       offscreenCanvas.width = FINE_WIDTH;
       offscreenCanvas.height = FINE_HEIGHT;
+      offscreenCtx = offscreenCanvas.getContext("2d");
+      if (offscreenCtx !== null) {
+        cachedImageData = offscreenCtx.createImageData(FINE_WIDTH, FINE_HEIGHT);
+      }
     }
+
+    const rgbaBuffer =
+      cachedImageData !== null
+        ? cachedImageData.data
+        : new Uint8ClampedArray(FINE_WIDTH * FINE_HEIGHT * 4);
 
     const state: WindTunnelState = {
       seed,
@@ -956,8 +975,10 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
       pointerActive: false,
       lastPaintX: 0,
       lastPaintY: 0,
-      rgbaBuffer: new Uint8ClampedArray(FINE_WIDTH * FINE_HEIGHT * 4),
+      rgbaBuffer,
       offscreenCanvas,
+      offscreenCtx,
+      cachedImageData,
     };
     syncObstacleMasks(state, u0);
     return state;
@@ -1104,22 +1125,18 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
     const cellH = height / FINE_HEIGHT;
 
     let blittedViaOffscreen = false;
-    if (state.offscreenCanvas !== null) {
-      const offCtx = state.offscreenCanvas.getContext("2d");
-      if (offCtx !== null) {
-        const img = new ImageData(
-          new Uint8ClampedArray(rgbaBuffer),
-          FINE_WIDTH,
-          FINE_HEIGHT,
-        );
-        offCtx.putImageData(img, 0, 0);
-        ctx.save();
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(state.offscreenCanvas, 0, 0, width, height);
-        ctx.restore();
-        blittedViaOffscreen = true;
-      }
+    if (
+      state.offscreenCanvas !== null &&
+      state.offscreenCtx !== null &&
+      state.cachedImageData !== null
+    ) {
+      state.offscreenCtx.putImageData(state.cachedImageData, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(state.offscreenCanvas, 0, 0, width, height);
+      ctx.restore();
+      blittedViaOffscreen = true;
     }
 
     if (!blittedViaOffscreen) {

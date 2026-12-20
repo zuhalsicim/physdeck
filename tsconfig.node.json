@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node", "@webgpu/types"]
+    "types": ["node", "vite/client", "@webgpu/types"]
   },
   "include": ["vite.config.ts", "eslint.config.js", "tests/**/*.ts"]
 }

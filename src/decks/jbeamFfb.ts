@@ -78,6 +78,11 @@ export interface JbeamFfbState {
   readonly ffbRawRing: Float64Array;
   readonly ffbClippedRing: Float64Array;
   readonly fftSpectrum: Float64Array;
+  readonly scratchFx: Float64Array;
+  readonly scratchFy: Float64Array;
+  readonly scratchSumK: Float64Array;
+  readonly scratchFftRe: Float64Array;
+  readonly scratchFftIm: Float64Array;
   ringWriteIdx: number;
   physStepCounter: number;
   simTimeSec: number;
@@ -228,7 +233,8 @@ export function computeJbeamStability(
   }
 
   const nodeCount = state.nodes.length;
-  const sumStiffness = new Float64Array(nodeCount);
+  const sumStiffness = state.scratchSumK;
+  sumStiffness.fill(0);
   let pairwiseMax = 0;
 
   for (const beam of state.beams) {
@@ -339,8 +345,8 @@ function fftRadix2InPlace(real: Float64Array, imag: Float64Array): void {
 }
 
 function recomputeFfbTelemetry(state: JbeamFfbState, ffbLimitNm: number): void {
-  const real = new Float64Array(FFT_SIZE);
-  const imag = new Float64Array(FFT_SIZE);
+  const real = state.scratchFftRe;
+  const imag = state.scratchFftIm;
 
   let mean = 0;
   let clippedCount = 0;
@@ -520,8 +526,10 @@ function stepPhysicsSubstep(
   }
 
   const nodeCount = state.nodes.length;
-  const fx = new Float64Array(nodeCount);
-  const fy = new Float64Array(nodeCount);
+  const fx = state.scratchFx;
+  const fy = state.scratchFy;
+  fx.fill(0);
+  fy.fill(0);
 
   for (let i = 0; i < nodeCount; i += 1) {
     const node = state.nodes[i];
@@ -728,7 +736,7 @@ const CONTROLS: readonly DeckControl[] = [
 
 const ACTIONS: readonly DeckAction[] = [
   { id: "hit-kerb", label: "Strike Sawtooth Kerb" },
-  { id: "inject-hub-explosion", label: "Set Gershgorin Breach" },
+  { id: "pluck-hub", label: "Pluck Wheel Hub Impulse" },
   { id: "calm-setup", label: "Restore Stable GT3 Setup" },
 ];
 
@@ -793,6 +801,11 @@ function createState(seed: number, params: DeckParams): JbeamFfbState {
     ffbRawRing: new Float64Array(FFT_SIZE),
     ffbClippedRing: new Float64Array(FFT_SIZE),
     fftSpectrum: new Float64Array(FFT_HALF),
+    scratchFx: new Float64Array(graph.nodes.length),
+    scratchFy: new Float64Array(graph.nodes.length),
+    scratchSumK: new Float64Array(graph.nodes.length),
+    scratchFftRe: new Float64Array(FFT_SIZE),
+    scratchFftIm: new Float64Array(FFT_SIZE),
     ringWriteIdx: 0,
     physStepCounter: 0,
     simTimeSec: 0,
@@ -860,6 +873,13 @@ function applyAction(state: JbeamFfbState, actionId: string, params: DeckParams)
         node.vy += 2.6;
         node.vx += 0.9;
       }
+    }
+    step(state, params, 1);
+  } else if (actionId === "pluck-hub") {
+    const hub = state.nodes[IDX_HUB];
+    if (hub !== undefined) {
+      hub.vx += 2.4;
+      hub.vy += 3.2;
     }
     step(state, params, 1);
   } else if (actionId === "inject-hub-explosion") {
@@ -1102,6 +1122,12 @@ function renderSuspensionLeftPanel(
     16,
     60,
   );
+  ctx.fillStyle = "#7dd3fc";
+  ctx.fillText(
+    "Drag wheel hub on left panel to apply lateral force",
+    16,
+    76,
+  );
 
   if (hubUnstable) {
     ctx.fillStyle = "rgba(120, 22, 28, 0.86)";
@@ -1132,23 +1158,34 @@ function renderOscilloscopeRightPanel(
 
   // Top trace box: FFB Torque Waveform (500 Hz rolling 256 samples)
   const waveX = leftX + pad;
-  const waveY = 42;
+  const waveY = 38;
   const waveW = panelW - pad * 2;
-  const waveH = Math.floor(height * 0.39);
+  const waveH = Math.floor(height * 0.41);
+  const hudBarH = 22;
+  const plotTop = waveY + hudBarH;
+  const plotH = waveH - hudBarH;
 
   ctx.fillStyle = "#0b111b";
   ctx.strokeStyle = "#24334a";
   ctx.lineWidth = 1;
   ctx.fillRect(waveX, waveY, waveW, waveH);
-  ctx.strokeRect(waveX, waveY, waveW, waveH);
+
+  // Dedicated top HUD legend strip inside oscilloscope so waveform never overlaps labels
+  ctx.fillStyle = "#070c14";
+  ctx.fillRect(waveX + 1, waveY + 1, waveW - 2, hudBarH - 1);
+  ctx.strokeStyle = "#1c2a3f";
+  ctx.beginPath();
+  ctx.moveTo(waveX, plotTop);
+  ctx.lineTo(waveX + waveW, plotTop);
+  ctx.stroke();
 
   ctx.fillStyle = "#e7eef8";
   ctx.font = "600 12px Inter, sans-serif";
-  ctx.fillText("Direct-Drive FFB Torque Oscilloscope (500 Hz, 256 Samples)", waveX, 26);
+  ctx.fillText("Direct-Drive FFB Torque Oscilloscope (500 Hz, 256 Samples)", waveX, 24);
 
   const maxScaleNm = 16.0;
-  const midY = waveY + waveH * 0.5;
-  const nmToY = (nm: number): number => midY - (nm / maxScaleNm) * (waveH * 0.44);
+  const midY = plotTop + plotH * 0.5;
+  const nmToY = (nm: number): number => midY - (nm / maxScaleNm) * (plotH * 0.43);
 
   // Zero torque center line
   ctx.strokeStyle = "rgba(147, 166, 194, 0.25)";
@@ -1161,8 +1198,8 @@ function renderOscilloscopeRightPanel(
   const topRailY = nmToY(ffbLimitNm);
   const botRailY = nmToY(-ffbLimitNm);
   ctx.fillStyle = "rgba(248, 114, 114, 0.10)";
-  ctx.fillRect(waveX, waveY, waveW, Math.max(0, topRailY - waveY));
-  ctx.fillRect(waveX, botRailY, waveW, Math.max(0, waveY + waveH - botRailY));
+  ctx.fillRect(waveX, plotTop, waveW, Math.max(0, topRailY - plotTop));
+  ctx.fillRect(waveX, botRailY, waveW, Math.max(0, plotTop + plotH - botRailY));
 
   ctx.strokeStyle = "rgba(248, 114, 114, 0.78)";
   ctx.setLineDash([5, 4]);
@@ -1208,13 +1245,17 @@ function renderOscilloscopeRightPanel(
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
+  ctx.strokeStyle = "#24334a";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(waveX, waveY, waveW, waveH);
+
   ctx.font = "10.5px 'JetBrains Mono', monospace";
   ctx.fillStyle = "#f87272";
-  ctx.fillText(`+${ffbLimitNm.toFixed(1)} Nm clip rail`, waveX + 8, topRailY + 12);
+  ctx.fillText(`Clip Rail: +/-${ffbLimitNm.toFixed(1)} Nm`, waveX + 8, waveY + 15);
   ctx.fillStyle = "#9fd0ff";
   ctx.fillText(
-    `Live: ${state.latestFfbNm.toFixed(2)} Nm | Clipping: ${(state.ffbClipRatio * 100).toFixed(1)}%`,
-    waveX + waveW - 225,
+    `Live: ${state.latestFfbNm.toFixed(2)} Nm | Clip: ${(state.ffbClipRatio * 100).toFixed(1)}%`,
+    waveX + waveW - 216,
     waveY + 15,
   );
 
@@ -1278,6 +1319,8 @@ function renderOscilloscopeRightPanel(
     ctx.fillText(`${hz} Hz`, Math.min(waveX + waveW - 34, Math.max(waveX + 3, tx - 12)), fftY + fftH - 4);
   }
 
+  ctx.fillStyle = "rgba(6, 9, 15, 0.88)";
+  ctx.fillRect(cutoffX + 5, fftY + 4, 210, 17);
   ctx.fillStyle = state.rattleEnergyRatio >= 0.3 ? "#f87272" : "#36d399";
   ctx.fillText(
     `>35 Hz Rattle Energy: ${(state.rattleEnergyRatio * 100).toFixed(1)}%`,
@@ -1366,6 +1409,12 @@ export const jbeamFfbDeck: SimulationDeck<JbeamFfbState> = {
   domain: "Real-Time Vehicle Physics",
   summary:
     "Integrates a 26-node double-wishbone and 36-spoke wheel-hub JBeam network at 2000 Hz (dt = 0.5 ms), contrasting pairwise natural frequencies against the nodal Gershgorin Verlet bound while analyzing 500 Hz steering-rack FFB clipping and >35 Hz rattle.",
+  quickGuide: {
+    howToPlay:
+      "Drag the green wheel hub on the left panel to push the suspension, click Strike Sawtooth Kerb or Pluck Wheel Hub Impulse, or load the Nodal Gershgorin Hub Breach preset.",
+    whatToWatch:
+      "Each single spoke stays safe (Pairwise < 2.0), yet 36 stiff spokes pulling on one light hub sum past the 2000 Hz Verlet limit (Nodal Gershgorin > 2.0, glowing red). On the right, watch torque clip at the red rail and rattle above 35 Hz.",
+  },
   unifiedRepos: ["beamng-jbeam-stability-verifier"],
   invariantFormula:
     "max_i(sqrt(2 * sum_j(k_ij) / m_i) * dt) < 2.0  (at 2000 Hz, dt = 0.0005 s)",

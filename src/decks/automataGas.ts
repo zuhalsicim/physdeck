@@ -45,6 +45,8 @@ export interface AutomataGasState {
   readonly initialHppGrid: Uint8Array;
   readonly hppMacroCounts: Uint16Array;
   hppTimeReversed: boolean;
+  hppStopAtOriginArmed: boolean;
+  pausedAtOrigin: boolean;
   hppSignedStep: number;
   hppInitialParticles: number;
   hppTotalParticles: number;
@@ -71,7 +73,11 @@ export interface AutomataGasState {
   readonly hppRgba: Uint8ClampedArray;
   readonly rule30Rgba: Uint8ClampedArray;
   hppCanvas: HTMLCanvasElement | null;
+  hppCtx: CanvasRenderingContext2D | null;
+  hppImageData: ImageData | null;
   rule30Canvas: HTMLCanvasElement | null;
+  rule30Ctx: CanvasRenderingContext2D | null;
+  rule30ImageData: ImageData | null;
 }
 
 const AUTOMATA_GAS_WGSL = `struct DiscreteParams {
@@ -483,6 +489,8 @@ function seedHppDroplet(state: AutomataGasState, radius: number): void {
 
   state.initialHppGrid.set(state.hppGrid);
   state.hppTimeReversed = false;
+  state.hppStopAtOriginArmed = false;
+  state.pausedAtOrigin = false;
   state.hppSignedStep = 0;
   state.hppInitialParticles = countHppParticles(state.hppGrid);
   state.hppTotalParticles = state.hppInitialParticles;
@@ -582,6 +590,12 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
   domain: "Discrete Dynamical Systems",
   summary:
     "Exact discrete physics pairing a 4-bit time-reversible HPP lattice gas whose spatial entropy unwinds back to zero Hamming error with a 32-bit word-packed Rule 30 engine measuring chaotic 1-bit Lyapunov damage spread.",
+  quickGuide: {
+    howToPlay:
+      "Let the central gas square expand, then click Reverse Time (Unwind Entropy) to watch every particle retrace its exact path and hold at t = 0. Click the canvas or switch to Rule 30 to test a 1-bit flip.",
+    whatToWatch:
+      "In HPP Gas, gold cells mark head-on collisions; unwinding to t = 0 restores the initial square with 0 bit errors unless you inject a 1-bit defect. In Rule 30, amber and rose cells trace chaotic 1-bit Lyapunov spread.",
+  },
   unifiedRepos: ["Scientia-finita", "Scientia-finita/automata"],
   invariantFormula:
     "HPP: (C o S^-1)^n ((S o C)^n (s_0)) = s_0,  N(t) = N(0);  Rule 30: w' = L xor (C or R)",
@@ -639,18 +653,37 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
     const rule30Init = parseRule30Init(strParam(params, "rule30InitMode", "single-seed"));
 
     let hppCanvas: HTMLCanvasElement | null = null;
+    let hppCtx: CanvasRenderingContext2D | null = null;
+    let hppImageData: ImageData | null = null;
     let rule30Canvas: HTMLCanvasElement | null = null;
+    let rule30Ctx: CanvasRenderingContext2D | null = null;
+    let rule30ImageData: ImageData | null = null;
     const isJsdom =
       typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("jsdom");
     if (typeof document !== "undefined" && !isJsdom) {
       hppCanvas = document.createElement("canvas");
       hppCanvas.width = HPP_WIDTH;
       hppCanvas.height = HPP_HEIGHT;
+      hppCtx = hppCanvas.getContext("2d");
+      if (hppCtx !== null) {
+        hppImageData = hppCtx.createImageData(HPP_WIDTH, HPP_HEIGHT);
+      }
 
       rule30Canvas = document.createElement("canvas");
       rule30Canvas.width = RULE30_CELLS;
       rule30Canvas.height = RULE30_HISTORY_ROWS;
+      rule30Ctx = rule30Canvas.getContext("2d");
+      if (rule30Ctx !== null) {
+        rule30ImageData = rule30Ctx.createImageData(RULE30_CELLS, RULE30_HISTORY_ROWS);
+      }
     }
+
+    const hppRgba =
+      hppImageData !== null ? hppImageData.data : new Uint8ClampedArray(HPP_CELLS * 4);
+    const rule30Rgba =
+      rule30ImageData !== null
+        ? rule30ImageData.data
+        : new Uint8ClampedArray(RULE30_CELLS * RULE30_HISTORY_ROWS * 4);
 
     const state: AutomataGasState = {
       seed,
@@ -661,6 +694,8 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
       initialHppGrid: new Uint8Array(HPP_CELLS),
       hppMacroCounts: new Uint16Array(HPP_MACRO_COUNT),
       hppTimeReversed: false,
+      hppStopAtOriginArmed: false,
+      pausedAtOrigin: false,
       hppSignedStep: 0,
       hppInitialParticles: 0,
       hppTotalParticles: 0,
@@ -680,10 +715,14 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
       rule30BitDensity: 0,
       rule30DamageHamming: 0,
       rule30DamageSpan: 0,
-      hppRgba: new Uint8ClampedArray(HPP_CELLS * 4),
-      rule30Rgba: new Uint8ClampedArray(RULE30_CELLS * RULE30_HISTORY_ROWS * 4),
+      hppRgba,
+      rule30Rgba,
       hppCanvas,
+      hppCtx,
+      hppImageData,
       rule30Canvas,
+      rule30Ctx,
+      rule30ImageData,
     };
 
     seedHppDroplet(state, dropletRadius);
@@ -698,6 +737,9 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
 
     if (mode === "hpp-gas") {
       for (let s = 0; s < loops; s += 1) {
+        if (state.pausedAtOrigin) {
+          break;
+        }
         if (state.hppTimeReversed) {
           stepHppReverse(state.hppGrid, state.hppScratch);
           state.hppSignedStep -= 1;
@@ -710,6 +752,15 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
         state.hppEntropyHistory.push(state.hppEntropy);
         if (state.hppEntropyHistory.length > 200) {
           state.hppEntropyHistory.shift();
+        }
+        if (
+          state.hppTimeReversed &&
+          state.hppStopAtOriginArmed &&
+          state.hppSignedStep === 0
+        ) {
+          state.pausedAtOrigin = true;
+          state.hppStopAtOriginArmed = false;
+          break;
         }
       }
       return;
@@ -727,10 +778,31 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
     }
   },
 
+  isAutoPaused(state: AutomataGasState): boolean {
+    return state.pausedAtOrigin;
+  },
+
+  clearAutoPause(state: AutomataGasState): void {
+    if (state.pausedAtOrigin) {
+      state.pausedAtOrigin = false;
+      state.hppStopAtOriginArmed = false;
+      if (state.hppSignedStep === 0 && state.hppTimeReversed) {
+        state.hppTimeReversed = false;
+      }
+    }
+  },
+
   applyAction(state: AutomataGasState, actionId: string, params: DeckParams): void {
     const mode = parseEngineMode(strParam(params, "engineMode", "hpp-gas"));
     if (actionId === "reverse-time") {
+      if (state.pausedAtOrigin) {
+        state.pausedAtOrigin = false;
+        state.hppStopAtOriginArmed = false;
+        state.hppTimeReversed = false;
+        return;
+      }
       state.hppTimeReversed = !state.hppTimeReversed;
+      state.hppStopAtOriginArmed = state.hppTimeReversed && state.hppSignedStep > 0;
       return;
     }
 
@@ -760,6 +832,7 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
             break;
           }
         }
+        state.pausedAtOrigin = false;
         state.hppTotalParticles = countHppParticles(state.hppGrid);
         state.hppEntropy = computeHppSpatialEntropy(state.hppGrid, state.hppMacroCounts);
       } else {
@@ -790,6 +863,7 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
     const mode = parseEngineMode(strParam(params, "engineMode", "hpp-gas"));
 
     if (mode === "hpp-gas") {
+      state.pausedAtOrigin = false;
       const gx = Math.floor(clampedX * HPP_WIDTH);
       const gy = Math.floor(clampedY * HPP_HEIGHT);
       const idx = gy * HPP_WIDTH + gx;
@@ -845,8 +919,14 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
       return [
         {
           label: "Time Arrow & Coordinate",
-          value: `${state.hppTimeReversed ? "REVERSED (-t)" : "FORWARD (+t)"} | t = ${state.hppSignedStep}`,
-          status: state.hppTimeReversed ? "warn" : "ok",
+          value: state.pausedAtOrigin
+            ? "HOLD AT ORIGIN | t = 0"
+            : `${state.hppTimeReversed ? "REVERSED (-t)" : "FORWARD (+t)"} | t = ${state.hppSignedStep}`,
+          status: state.pausedAtOrigin
+            ? "ok"
+            : state.hppTimeReversed
+              ? "warn"
+              : "ok",
         },
         {
           label: "Particle Conservation",
@@ -970,17 +1050,17 @@ function renderHppLattice(
   }
 
   let blitted = false;
-  if (state.hppCanvas !== null) {
-    const offCtx = state.hppCanvas.getContext("2d");
-    if (offCtx !== null) {
-      const img = new ImageData(new Uint8ClampedArray(hppRgba), HPP_WIDTH, HPP_HEIGHT);
-      offCtx.putImageData(img, 0, 0);
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(state.hppCanvas, 0, 0, width, height);
-      ctx.restore();
-      blitted = true;
-    }
+  if (
+    state.hppCanvas !== null &&
+    state.hppCtx !== null &&
+    state.hppImageData !== null
+  ) {
+    state.hppCtx.putImageData(state.hppImageData, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(state.hppCanvas, 0, 0, width, height);
+    ctx.restore();
+    blitted = true;
   }
 
   if (!blitted) {
@@ -995,9 +1075,78 @@ function renderHppLattice(
     }
   }
 
+  if (state.pausedAtOrigin) {
+    const hammingBits = computeHppBitHammingDistance(
+      state.hppGrid,
+      state.initialHppGrid,
+    );
+    const badgeW = 496;
+    const badgeH = 44;
+    const badgeX = width - badgeW - 14;
+    const badgeY = 12;
+    ctx.save();
+    ctx.fillStyle =
+      hammingBits === 0 ? "rgba(6, 46, 36, 0.94)" : "rgba(56, 32, 8, 0.94)";
+    ctx.strokeStyle = hammingBits === 0 ? "#36d399" : "#fbbf24";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+
+    ctx.font = "700 11.5px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.fillStyle = hammingBits === 0 ? "#6ee7b7" : "#fde68a";
+    const headline =
+      hammingBits === 0
+        ? "t = 0 REACHED: EXACT INITIAL DROPLET RESTORED (0 BIT ERRORS)"
+        : `t = 0 REACHED: 1-BIT DEFECT AMPLIFIED (${hammingBits} BIT ERRORS)`;
+    ctx.fillText(headline, badgeX + 12, badgeY + 18);
+
+    ctx.font = "10.5px ui-monospace, SFMono-Regular, Consolas, monospace";
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(
+      "Auto-paused at origin | Press Space, Step +1, or Reverse Time to resume",
+      badgeX + 12,
+      badgeY + 34,
+    );
+    ctx.restore();
+  }
+
   if (!showOverlay) {
     return;
   }
+
+  // Top-left color legend & interaction hint
+  ctx.save();
+  const legW = 356;
+  const legH = 74;
+  const legX = 14;
+  const legY = 12;
+  ctx.fillStyle = "rgba(9, 13, 24, 0.86)";
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.fillRect(legX, legY, legW, legH);
+  ctx.strokeRect(legX, legY, legW, legH);
+
+  ctx.font = "600 11px ui-monospace, SFMono-Regular, Consolas, monospace";
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText("4-Bit Reversible HPP Lattice Gas", legX + 10, legY + 17);
+
+  const swatches: readonly { readonly color: string; readonly label: string; readonly x: number }[] = [
+    { color: "#22a6f2", label: "1p", x: 10 },
+    { color: "#2dd4bf", label: "2p", x: 64 },
+    { color: "#fbbf24", label: "Collision", x: 118 },
+    { color: "#f472b6", label: "3-4p", x: 224 },
+  ];
+  ctx.font = "10.5px ui-monospace, SFMono-Regular, Consolas, monospace";
+  for (const sw of swatches) {
+    ctx.fillStyle = sw.color;
+    ctx.fillRect(legX + sw.x, legY + 26, 9, 9);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(sw.label, legX + sw.x + 13, legY + 35);
+  }
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText("Click or drag canvas to inject particles / flip bits", legX + 10, legY + 55);
+  ctx.restore();
 
   // Draw entropy evolution sparkline & reversibility telemetry box
   ctx.save();
@@ -1146,21 +1295,17 @@ function renderRule30Worldlines(
   }
 
   let blitted = false;
-  if (state.rule30Canvas !== null) {
-    const offCtx = state.rule30Canvas.getContext("2d");
-    if (offCtx !== null) {
-      const img = new ImageData(
-        new Uint8ClampedArray(rule30Rgba),
-        RULE30_CELLS,
-        RULE30_HISTORY_ROWS,
-      );
-      offCtx.putImageData(img, 0, 0);
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(state.rule30Canvas, 0, 0, width, height);
-      ctx.restore();
-      blitted = true;
-    }
+  if (
+    state.rule30Canvas !== null &&
+    state.rule30Ctx !== null &&
+    state.rule30ImageData !== null
+  ) {
+    state.rule30Ctx.putImageData(state.rule30ImageData, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(state.rule30Canvas, 0, 0, width, height);
+    ctx.restore();
+    blitted = true;
   }
 
   if (!blitted) {
@@ -1180,8 +1325,8 @@ function renderRule30Worldlines(
   }
 
   ctx.save();
-  const boxW = 304;
-  const boxH = 82;
+  const boxW = 342;
+  const boxH = 84;
   const boxX = width - boxW - 14;
   const boxY = 12;
 
@@ -1198,7 +1343,7 @@ function renderRule30Worldlines(
   ctx.font = "11px ui-monospace, SFMono-Regular, Consolas, monospace";
   ctx.fillStyle = "#38bdf8";
   ctx.fillText(
-    `Cyan: Matching bits | Density: ${(state.rule30BitDensity * 100).toFixed(1)}%`,
+    `Cyan: Active bits | Density: ${(state.rule30BitDensity * 100).toFixed(1)}%`,
     boxX + 10,
     boxY + 37,
   );
@@ -1209,6 +1354,6 @@ function renderRule30Worldlines(
     boxY + 54,
   );
   ctx.fillStyle = "#94a3b8";
-  ctx.fillText("Click canvas column to seed 1-bit defect", boxX + 10, boxY + 71);
+  ctx.fillText("Click or drag canvas to inject particles / flip bits", boxX + 10, boxY + 72);
   ctx.restore();
 }

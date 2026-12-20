@@ -150,10 +150,25 @@ describe("Deck 2: automataGasDeck (HPP Reversible Lattice Gas & Bit-Parallel Rul
     }
 
     expect(state.hppSignedStep).toBe(0);
+    expect(state.pausedAtOrigin).toBe(true);
+    expect(automataGasDeck.isAutoPaused?.(state)).toBe(true);
     expect(computeHppMismatchedCells(state.hppGrid, initialGridSnapshot)).toBe(0);
     expect(computeHppBitHammingDistance(state.hppGrid, initialGridSnapshot)).toBe(0);
     expect(state.hppEntropy).toBeCloseTo(initialEntropy, 12);
     expect(state.hppTotalParticles).toBe(state.hppInitialParticles);
+
+    // Extra steps while auto-paused hold cleanly at t = 0 instead of flying into negative time
+    for (let extra = 0; extra < 20; extra += 1) {
+      automataGasDeck.step(state, params, 1);
+    }
+    expect(state.hppSignedStep).toBe(0);
+    expect(computeHppBitHammingDistance(state.hppGrid, initialGridSnapshot)).toBe(0);
+
+    // Resuming from origin clears auto-pause and advances forward cleanly
+    automataGasDeck.clearAutoPause?.(state);
+    expect(automataGasDeck.isAutoPaused?.(state)).toBe(false);
+    automataGasDeck.step(state, params, 3);
+    expect(state.hppSignedStep).toBe(3);
   });
 
   it("matches textbook single-cell Rule 30 truth table across 32-bit word boundaries", () => {
@@ -283,6 +298,8 @@ describe("Deck 2: automataGasDeck (HPP Reversible Lattice Gas & Bit-Parallel Rul
       windTunnelDeck.title,
       windTunnelDeck.domain,
       windTunnelDeck.summary,
+      windTunnelDeck.quickGuide.howToPlay,
+      windTunnelDeck.quickGuide.whatToWatch,
       windTunnelDeck.invariantFormula,
       windTunnelDeck.wgslComputeSource,
       ...windTunnelDeck.actions.map((a) => a.label),
@@ -292,6 +309,8 @@ describe("Deck 2: automataGasDeck (HPP Reversible Lattice Gas & Bit-Parallel Rul
       automataGasDeck.title,
       automataGasDeck.domain,
       automataGasDeck.summary,
+      automataGasDeck.quickGuide.howToPlay,
+      automataGasDeck.quickGuide.whatToWatch,
       automataGasDeck.invariantFormula,
       automataGasDeck.wgslComputeSource,
       ...automataGasDeck.actions.map((a) => a.label),

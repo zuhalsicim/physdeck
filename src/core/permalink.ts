@@ -44,8 +44,13 @@ export function decodePermalinkHash(
   const deckId: DeckId =
     rawDeck !== null && VALID_DECK_IDS.has(rawDeck) ? rawDeck : fallbackDeckId;
 
-  const rawSeed = Number(search.get("seed"));
-  const seed = Number.isFinite(rawSeed) && rawSeed >= 0 ? rawSeed >>> 0 : 42;
+  const seedParam = search.get("seed");
+  const rawSeed =
+    seedParam !== null && seedParam.trim() !== "" ? Number(seedParam) : Number.NaN;
+  const seed =
+    Number.isFinite(rawSeed) && rawSeed > 0 && (rawSeed >>> 0) > 0
+      ? rawSeed >>> 0
+      : 42;
 
   const defaults = defaultParamsForDeck(deckId);
   const merged: DeckParams = { ...defaults };

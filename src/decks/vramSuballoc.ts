@@ -57,6 +57,9 @@ export interface VramSuballocState {
   readonly allocations: VramAllocation[];
   readonly freeList: VramFreeBlock[];
   readonly pageHeatmap: Uint8Array;
+  readonly scratchGranMasks: Uint8Array;
+  readonly scratchLinear4k: Uint16Array;
+  readonly scratchOptimal4k: Uint16Array;
   nextAllocId: number;
   opCounter: number;
   totalAllocs: number;
@@ -412,9 +415,12 @@ export function auditVramArena(state: VramSuballocState, params: DeckParams): Vr
   }
 
   const numGranPages = Math.floor(VRAM_ARENA_BYTES / granularityBytes);
-  const granMasks = new Uint8Array(numGranPages);
-  const linearCounts4k = new Uint16Array(VRAM_PAGE_COUNT);
-  const optimalCounts4k = new Uint16Array(VRAM_PAGE_COUNT);
+  const granMasks = state.scratchGranMasks;
+  granMasks.fill(0, 0, numGranPages);
+  const linearCounts4k = state.scratchLinear4k;
+  linearCounts4k.fill(0);
+  const optimalCounts4k = state.scratchOptimal4k;
+  optimalCounts4k.fill(0);
 
   for (const alloc of state.allocations) {
     const bit = alloc.kind === "linear" ? 1 : 2;
@@ -662,6 +668,9 @@ function createState(seed: number, params: DeckParams): VramSuballocState {
     allocations: [],
     freeList: [{ offset: 0, size: VRAM_ARENA_BYTES }],
     pageHeatmap: new Uint8Array(VRAM_PAGE_COUNT),
+    scratchGranMasks: new Uint8Array(VRAM_ARENA_BYTES / 1024),
+    scratchLinear4k: new Uint16Array(VRAM_PAGE_COUNT),
+    scratchOptimal4k: new Uint16Array(VRAM_PAGE_COUNT),
     nextAllocId: 1,
     opCounter: 0,
     totalAllocs: 0,
@@ -682,18 +691,20 @@ function createState(seed: number, params: DeckParams): VramSuballocState {
     inspectedPage: 0,
   };
 
-  // Seed initial mixed arena population so strip & heatmap show realistic fragmentation immediately
-  for (let i = 0; i < 18; i += 1) {
-    const spec = sampleNextAllocationSpec(state, allocSizeKb);
+  // Seed richer initial mixed arena population (~18-25% utilization) so strip & 64x64 heatmap read clearly
+  const seedEnvelopeKb = Math.max(allocSizeKb, 84);
+  for (let i = 0; i < 42; i += 1) {
+    const envelope = i % 4 === 0 ? Math.min(256, seedEnvelopeKb * 2) : seedEnvelopeKb;
+    const spec = sampleNextAllocationSpec(state, envelope);
     allocateVramBlock(state, spec.kind, spec.bytes, guardActive, granularityBytes);
   }
-  for (let f = 0; f < 4; f += 1) {
-    if (state.allocations.length > 2) {
+  for (let f = 0; f < 9; f += 1) {
+    if (state.allocations.length > 4) {
       const idx = state.rng.nextInt(0, state.allocations.length);
       freeVramBlockAtIndex(state, idx);
     }
   }
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const spec = sampleNextAllocationSpec(state, allocSizeKb);
     allocateVramBlock(state, spec.kind, spec.bytes, guardActive, granularityBytes);
   }
@@ -769,22 +780,18 @@ function handlePointer(
   state: VramSuballocState,
   normX: number,
   normY: number,
-  isPressed: boolean,
 ): void {
-  if (!isPressed) {
-    return;
-  }
   const px = normX * 960;
   const py = normY * 540;
 
-  // Top 16 MB address strip selection
-  if (py >= 40 && py <= 125 && px >= 20 && px <= 940) {
+  // Top 16 MB address strip hover or click selection
+  if (py >= 38 && py <= 130 && px >= 20 && px <= 940) {
     const ratio = Math.min(0.9999, Math.max(0, (px - 20) / 920));
     state.inspectedPage = Math.floor(ratio * VRAM_PAGE_COUNT);
     return;
   }
 
-  // Bottom 64x64 4 KB page heatmap selection
+  // Bottom 64x64 4 KB page heatmap hover or click selection
   if (
     px >= HEATMAP_X &&
     px < HEATMAP_X + HEATMAP_W &&
@@ -807,11 +814,11 @@ function pageCodeColor(code: number): string {
     case PAGE_OPTIMAL_ONLY:
       return "#10b981";
     case PAGE_SAME_KIND_SHARED:
-      return "#a855f7";
+      return "#c084fc";
     case PAGE_HAZARD_CONFLICT:
-      return "#ef4444";
+      return "#ff3b5c";
     default:
-      return "#131c2b";
+      return "#162133";
   }
 }
 
@@ -901,6 +908,13 @@ function render(
   ctx.lineWidth = 1.2;
   ctx.strokeRect(stripX, stripY, stripW, stripH);
 
+  // Synchronized amber cursor on top 16 MB strip matching inspected 4 KB page
+  const insp = Math.min(VRAM_PAGE_COUNT - 1, Math.max(0, state.inspectedPage));
+  const inspStripX = stripX + (insp / VRAM_PAGE_COUNT) * stripW;
+  ctx.strokeStyle = "#fbbd23";
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(Math.max(stripX, inspStripX - 1.5), stripY - 2, 4, stripH + 4);
+
   // Address ruler ticks
   ctx.fillStyle = "#93a6c2";
   ctx.font = "10.5px 'JetBrains Mono', monospace";
@@ -921,9 +935,16 @@ function render(
   ctx.fillStyle = "#e7eef8";
   ctx.font = "600 12px Inter, sans-serif";
   ctx.fillText(
-    "64 x 64 Vulkan 4 KB Page Heatmap (4,096 Pages = 16,777,216 Bytes)",
+    "64 x 64 Vulkan 4 KB Page Heatmap (4,096 Pages = 16 MB)",
     HEATMAP_X,
-    HEATMAP_Y - 12,
+    HEATMAP_Y - 22,
+  );
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "10.5px 'JetBrains Mono', monospace";
+  ctx.fillText(
+    "Hover or click any block or 4 KB page cell to inspect byte offsets & tiling",
+    HEATMAP_X,
+    HEATMAP_Y - 8,
   );
 
   ctx.fillStyle = "#0a0f18";
@@ -938,17 +959,21 @@ function render(
     for (let col = 0; col < GRID_DIM; col += 1) {
       const pageIdx = rowOffset + col;
       const code = state.pageHeatmap[pageIdx] ?? PAGE_FREE;
+      const cx = HEATMAP_X + col * CELL_W;
       ctx.fillStyle = pageCodeColor(code);
-      ctx.fillRect(HEATMAP_X + col * CELL_W, cy, CELL_W - 1, CELL_H - 1);
+      ctx.fillRect(cx, cy, CELL_W - 1, CELL_H - 1);
+      if (code === PAGE_HAZARD_CONFLICT) {
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(cx + 3, cy + 1, 2, 2);
+      }
     }
   }
 
   // Highlight inspected 4 KB page cell
-  const insp = Math.min(VRAM_PAGE_COUNT - 1, Math.max(0, state.inspectedPage));
   const inspRow = Math.floor(insp / GRID_DIM);
   const inspCol = insp % GRID_DIM;
   ctx.strokeStyle = "#fbbd23";
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   ctx.strokeRect(
     HEATMAP_X + inspCol * CELL_W - 1,
     HEATMAP_Y + inspRow * CELL_H - 1,
@@ -971,12 +996,12 @@ function render(
   ctx.fillText("4 KB Page Occupancy Breakdown", infoX + 14, HEATMAP_Y + 18);
 
   const legendItems: readonly { color: string; label: string; count: number }[] = [
-    { color: "#131c2b", label: "Free (Unallocated)", count: state.freePages },
+    { color: "#162133", label: "Free (Unallocated)", count: state.freePages },
     { color: "#3b82f6", label: "Linear-only (VkBuffer)", count: state.linearOnlyPages },
     { color: "#10b981", label: "Optimal-only (VkImage)", count: state.optimalOnlyPages },
-    { color: "#a855f7", label: "Same-Kind Shared", count: state.sharedSameKindPages },
+    { color: "#c084fc", label: "Same-Kind Shared", count: state.sharedSameKindPages },
     {
-      color: "#ef4444",
+      color: "#ff3b5c",
       label: "HAZARD: Linear+Optimal",
       count: state.hazardCells4k,
     },
@@ -1052,12 +1077,16 @@ function render(
   ctx.fillStyle = inspCode === PAGE_HAZARD_CONFLICT ? "#f87272" : "#c8d7ec";
   ctx.font = "11px 'JetBrains Mono', monospace";
   ctx.fillText(pageCodeLabel(inspCode), infoX + 14, inspY + 22);
+
+  let residentSummary = `Ops: ${state.totalAllocs} allocs / ${state.totalFrees} frees`;
+  for (const alloc of state.allocations) {
+    if (alloc.offset <= inspEnd && alloc.offset + alloc.size > inspStart) {
+      residentSummary = `Block #${alloc.id} (${alloc.kind}) @ ${hexAddr(alloc.offset)} (${(alloc.size / 1024).toFixed(1)} KB)`;
+      break;
+    }
+  }
   ctx.fillStyle = "#93a6c2";
-  ctx.fillText(
-    `Ops: ${state.totalAllocs} allocs / ${state.totalFrees} frees`,
-    infoX + 14,
-    inspY + 40,
-  );
+  ctx.fillText(residentSummary, infoX + 14, inspY + 40);
 }
 
 function getMetrics(state: VramSuballocState, params: DeckParams): readonly DeckMetric[] {
@@ -1103,6 +1132,12 @@ export const vramSuballocDeck: SimulationDeck<VramSuballocState> = {
   domain: "GPU Memory Systems",
   summary:
     "Simulates a 16 MB sorted free-list Vulkan sub-allocator across 4,096 4 KB pages, auditing disjoint intervals, neighbor coalescing, and Lean 4 verified bufferImageGranularity page separation between Linear buffers and Optimal tiled textures.",
+  quickGuide: {
+    howToPlay:
+      "Hover or click anywhere on the top 16 MB memory bar or the 64x64 page grid to inspect 4 KB pages live, or load Naive Alignment Aliasing Bug to turn off the Lean 4 page guard.",
+    whatToWatch:
+      "Blue blocks are Linear buffers, green are Optimal tiled textures, and purple pages pack same-kind resources. With the Lean 4 guard off, red hazard cells expose pages where Linear and Optimal data collide inside one granularity window.",
+  },
   unifiedRepos: ["gpu-suballoc-lean4"],
   invariantFormula:
     "end_i <= off_j  AND  (diff_kind(i, j) => floor((end_i - 1) / G) < floor(off_j / G))",

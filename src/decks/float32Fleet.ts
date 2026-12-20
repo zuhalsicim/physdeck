@@ -77,6 +77,9 @@ export interface Float32FleetState {
   completedJobsCount: number;
   clusterUtilization: number;
   p95WaitTicks: number;
+  pinnedBarrierJobId: number | null;
+  barrierFlashTicks: number;
+  readonly scratchUsedLanes: Uint8Array;
 }
 
 function buildThermalLut(stops: readonly (readonly [number, number, number])[]): readonly string[] {
@@ -105,19 +108,20 @@ const THERMAL_ANOMALY_LUT: readonly string[] = buildThermalLut([
   [238, 96, 54],
 ]);
 
+const ULP_SCRATCH_VIEW = new DataView(new ArrayBuffer(4));
+
 /**
  * Computes the exact IEEE-754 binary32 ULP spacing at x using bit-level Float32Array inspection.
  */
 export function float32Ulp(x: number): number {
-  const view = new DataView(new ArrayBuffer(4));
-  view.setFloat32(0, Math.abs(x), true);
-  const bits = view.getUint32(0, true);
+  ULP_SCRATCH_VIEW.setFloat32(0, Math.abs(x), true);
+  const bits = ULP_SCRATCH_VIEW.getUint32(0, true);
   if (bits >= 0x7f800000) {
     return Number.NaN;
   }
-  const current = view.getFloat32(0, true);
-  view.setUint32(0, bits + 1, true);
-  return view.getFloat32(0, true) - current;
+  const current = ULP_SCRATCH_VIEW.getFloat32(0, true);
+  ULP_SCRATCH_VIEW.setUint32(0, bits + 1, true);
+  return ULP_SCRATCH_VIEW.getFloat32(0, true) - current;
 }
 
 function parseSchedulerPolicy(raw: string): SchedulerPolicy {
@@ -318,6 +322,8 @@ function initializeClusterQueue(state: Float32FleetState): void {
   state.completedJobsCount = 0;
   state.clusterUtilization = 0.0;
   state.p95WaitTicks = 0.0;
+  state.pinnedBarrierJobId = null;
+  state.barrierFlashTicks = 0;
 
   // Seed realistic initial cluster state: 4 GPUs busy on staggered jobs, 4 GPUs free,
   // with an 8-GPU barrier job followed by backfill-eligible 2-GPU and 1-GPU jobs.
@@ -388,8 +394,8 @@ function initializeClusterQueue(state: Float32FleetState): void {
   );
 }
 
-function getFreeLanes(runningJobs: readonly GpuJob[]): number[] {
-  const used = new Uint8Array(NUM_GPUS);
+function getFreeLanes(runningJobs: readonly GpuJob[], used: Uint8Array): number[] {
+  used.fill(0);
   for (const job of runningJobs) {
     for (const lane of job.assignedLanes) {
       if (lane >= 0 && lane < NUM_GPUS) {
@@ -422,6 +428,9 @@ function stepClusterOnce(
 ): void {
   const now = state.clusterTick + 1;
   state.clusterTick = now;
+  if (state.barrierFlashTicks > 0) {
+    state.barrierFlashTicks -= 1;
+  }
 
   // 1. Retire finished jobs at tick `now`
   for (let i = state.runningJobs.length - 1; i >= 0; i -= 1) {
@@ -468,7 +477,7 @@ function stepClusterOnce(
   }
 
   // 3. Dispatch head of queue in FIFO order while enough GPUs are free
-  const freeLanes = getFreeLanes(state.runningJobs);
+  const freeLanes = getFreeLanes(state.runningJobs, state.scratchUsedLanes);
   while (state.waitQueue.length > 0) {
     const head = state.waitQueue[0];
     if (head === undefined || head.gpusRequired > freeLanes.length) {
@@ -797,6 +806,12 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
   domain: "Numerical Precision & Systems Scheduling",
   summary:
     "Exposes silent IEEE-754 float32 update stagnation in an atmospheric radiative-diffusion stencil around 288.15 K alongside shifted-origin float32 recovery, paired with an 8-GPU discrete-event scheduler comparing FIFO head-of-line blocking against EASY-Backfill.",
+  quickGuide: {
+    howToPlay:
+      "Compare Panels A, B, and C under tiny 5e-6 K heating pulses (or drag across the top grids to add heat). Below, click Enqueue 8-GPU Barrier Job and switch between EASY-Backfill and Strict FIFO.",
+    whatToWatch:
+      "At 288.15 K, raw float32 steps are 3.05e-5 K apart, so tiny heating updates round to zero and Panel A freezes (red stipple) while shifted float32 (T - T0) in Panel B matches float64. Below, green EASY-Backfill blocks pack small jobs ahead of an 8-GPU barrier.",
+  },
   unifiedRepos: [
     "mixed-precision-stencils",
     "float32-explorable",
@@ -856,6 +871,9 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
       completedJobsCount: 0,
       clusterUtilization: 0.0,
       p95WaitTicks: 0.0,
+      pinnedBarrierJobId: null,
+      barrierFlashTicks: 0,
+      scratchUsedLanes: new Uint8Array(NUM_GPUS),
     };
 
     initializeStencilFields(state, baseTempK);
@@ -884,9 +902,12 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
       initializeStencilFields(state, 288.15);
     } else if (actionId === "burst-8gpu-job") {
       const now = state.clusterTick;
+      const barrierId = state.nextJobId++;
+      state.pinnedBarrierJobId = barrierId;
+      state.barrierFlashTicks = 24;
       state.waitQueue.push(
         {
-          id: state.nextJobId++,
+          id: barrierId,
           gpusRequired: 8,
           durationTicks: 14,
           submitTick: now,
@@ -1001,8 +1022,8 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
 
     const innerGap = 12;
     const subW = Math.floor((width - pad * 2 - 24 - innerGap * 2) / 3);
-    const gridY = pad + 46;
-    const gridH = Math.max(80, topH - 68);
+    const gridY = pad + 62;
+    const gridH = Math.max(70, topH - 83);
 
     const panels: readonly {
       readonly mode: "raw" | "shifted" | "exact";
@@ -1012,14 +1033,14 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
     }[] = [
       {
         mode: "raw",
-        title: "A. Raw Float32Array (T)",
-        badge: `Stagnant: ${(state.stagnantCellFraction * 100).toFixed(1)}%`,
+        title: `A. Raw Float32 (${state.cachedBaseTempK.toFixed(2)} K + dT)`,
+        badge: `Stagnant: ${(state.stagnantCellFraction * 100).toFixed(1)}% (${state.stagnantCellFraction > 0.5 ? "Frozen" : "Updating"})`,
         color: state.stagnantCellFraction > 0.5 ? "#f87272" : "#fbbd23",
       },
       {
         mode: "shifted",
-        title: "B. Shifted Float32 (T - T0)",
-        badge: `RelErr: ${state.shiftedRelativeError.toExponential(1)}`,
+        title: "B. Shifted Float32 (dT = T - T0)",
+        badge: `RelErr vs f64: ${state.shiftedRelativeError.toExponential(1)}`,
         color: "#36d399",
       },
       {
@@ -1036,12 +1057,18 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
         continue;
       }
       const gx = pad + 12 + p * (subW + innerGap);
-      ctx.font = "600 11.5px JetBrains Mono, Consolas, monospace";
-      ctx.fillStyle = "#c8d7ec";
-      ctx.fillText(spec.title, gx, pad + 39);
+      ctx.font = "600 11px JetBrains Mono, Consolas, monospace";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(spec.title, gx, pad + 36);
 
+      ctx.fillStyle = "#080d15";
+      ctx.fillRect(gx, pad + 41, subW, 17);
+      ctx.strokeStyle = "#1f2e45";
+      ctx.strokeRect(gx + 0.5, pad + 41.5, subW - 1, 16);
+
+      ctx.font = "600 10.5px JetBrains Mono, Consolas, monospace";
       ctx.fillStyle = spec.color;
-      ctx.fillText(spec.badge, gx + subW - 140, pad + 39);
+      ctx.fillText(spec.badge, gx + 7, pad + 53);
 
       drawAnomalyGrid(ctx, spec.mode, state, gx, gridY, subW, gridH, maxAnom);
       ctx.strokeStyle = "#2b3e5c";
@@ -1117,6 +1144,10 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
         if (cell.jobId > 0) {
           ctx.fillStyle = jobColor(cell.gpusRequired, cell.wasBackfilled);
           ctx.fillRect(cx, cy, Math.max(1.5, colW - 0.6), ch);
+          if (state.pinnedBarrierJobId !== null && cell.jobId === state.pinnedBarrierJobId) {
+            ctx.fillStyle = "#fdf4ff";
+            ctx.fillRect(cx, cy, Math.max(1.5, colW - 0.6), 2);
+          }
         } else if (cell.holBlocked) {
           ctx.fillStyle = "rgba(248, 114, 114, 0.20)";
           ctx.fillRect(cx, cy, Math.max(1.5, colW - 0.6), ch);
@@ -1142,39 +1173,95 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
 
     // Waiting Queue Inspector Card on the right
     const qx = ganttX + ganttW + 14;
+    const pinnedWaitIdx =
+      state.pinnedBarrierJobId !== null
+        ? state.waitQueue.findIndex((j) => j.id === state.pinnedBarrierJobId)
+        : -1;
+    const pinnedRunning =
+      state.pinnedBarrierJobId !== null
+        ? state.runningJobs.find((j) => j.id === state.pinnedBarrierJobId)
+        : undefined;
+
     ctx.fillStyle = "#09101b";
     ctx.fillRect(qx, ganttY, queuePanelW, ganttH);
-    ctx.strokeStyle = "#24344d";
+    ctx.strokeStyle =
+      state.barrierFlashTicks > 0 || pinnedWaitIdx >= 0 ? "#e879f9" : "#24344d";
+    ctx.lineWidth = state.barrierFlashTicks > 0 ? 1.6 : 1;
     ctx.strokeRect(qx + 0.5, ganttY + 0.5, queuePanelW - 1, ganttH - 1);
+    ctx.lineWidth = 1;
 
     ctx.fillStyle = "#c8d7ec";
     ctx.font = "600 11px JetBrains Mono, Consolas, monospace";
     ctx.fillText(`Waiting Queue (${state.waitQueue.length} jobs)`, qx + 10, ganttY + 17);
 
-    const maxShown = Math.min(6, state.waitQueue.length);
-    for (let i = 0; i < maxShown; i += 1) {
+    const maxSlots = pinnedRunning !== undefined ? 5 : 6;
+    const pinOffscreen = pinnedWaitIdx >= maxSlots;
+    const headCount = Math.min(pinOffscreen ? maxSlots - 1 : maxSlots, state.waitQueue.length);
+
+    for (let i = 0; i < headCount; i += 1) {
       const qj = state.waitQueue[i];
       if (qj === undefined) {
         continue;
       }
-      const ry = ganttY + 26 + i * 24;
+      const ry = ganttY + 25 + i * 23;
       const waitTicks = state.clusterTick - qj.submitTick;
-      ctx.fillStyle = i === 0 && qj.gpusRequired >= 4 ? "rgba(232, 121, 249, 0.16)" : "#111b2b";
+      const isPinned = qj.id === state.pinnedBarrierJobId;
+      ctx.fillStyle = isPinned
+        ? "rgba(232, 121, 249, 0.28)"
+        : i === 0 && qj.gpusRequired >= 4
+          ? "rgba(232, 121, 249, 0.14)"
+          : "#111b2b";
       ctx.fillRect(qx + 8, ry, queuePanelW - 16, 20);
+      if (isPinned) {
+        ctx.strokeStyle = "#e879f9";
+        ctx.strokeRect(qx + 8.5, ry + 0.5, queuePanelW - 17, 19);
+      }
 
       ctx.fillStyle = jobColor(qj.gpusRequired, false);
       ctx.fillRect(qx + 8, ry, 4, 20);
 
-      ctx.fillStyle = "#e7eef8";
+      ctx.fillStyle = isPinned ? "#fdf4ff" : "#e7eef8";
       ctx.font = "10.5px JetBrains Mono, Consolas, monospace";
+      const suffix = isPinned ? " [NEW]" : ` w=${waitTicks}t`;
       ctx.fillText(
-        `J#${qj.id} ${qj.gpusRequired}xGPU dur=${qj.durationTicks}t w=${waitTicks}t`,
-        qx + 17,
+        `J#${qj.id} ${qj.gpusRequired}xGPU d=${qj.durationTicks}t${suffix}`,
+        qx + 16,
         ry + 14,
       );
     }
 
-    if (state.waitQueue.length === 0) {
+    if (pinOffscreen) {
+      const pinnedJob = state.waitQueue[pinnedWaitIdx];
+      if (pinnedJob !== undefined) {
+        const ry = ganttY + 25 + (maxSlots - 1) * 23;
+        ctx.fillStyle = "rgba(232, 121, 249, 0.28)";
+        ctx.fillRect(qx + 8, ry, queuePanelW - 16, 20);
+        ctx.strokeStyle = "#e879f9";
+        ctx.strokeRect(qx + 8.5, ry + 0.5, queuePanelW - 17, 19);
+        ctx.fillStyle = "#e879f9";
+        ctx.fillRect(qx + 8, ry, 4, 20);
+        ctx.fillStyle = "#fdf4ff";
+        ctx.font = "600 10px JetBrains Mono, Consolas, monospace";
+        ctx.fillText(
+          `Pinned (#${pinnedWaitIdx + 1}): J#${pinnedJob.id} 8xGPU`,
+          qx + 16,
+          ry + 14,
+        );
+      }
+    }
+
+    if (pinnedRunning !== undefined) {
+      const ry = ganttY + ganttH - 24;
+      ctx.fillStyle = "rgba(54, 211, 153, 0.18)";
+      ctx.fillRect(qx + 8, ry, queuePanelW - 16, 19);
+      ctx.strokeStyle = "#36d399";
+      ctx.strokeRect(qx + 8.5, ry + 0.5, queuePanelW - 17, 18);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "600 10px JetBrains Mono, Consolas, monospace";
+      ctx.fillText(`Running Barrier: J#${pinnedRunning.id} (8xGPU)`, qx + 14, ry + 13);
+    }
+
+    if (state.waitQueue.length === 0 && pinnedRunning === undefined) {
       ctx.fillStyle = "#36d399";
       ctx.font = "11px JetBrains Mono, Consolas, monospace";
       ctx.fillText("Queue drained (0 waiting)", qx + 12, ganttY + 46);

@@ -13,6 +13,7 @@ interface DeckTextSurface {
   readonly title: string;
   readonly domain: string;
   readonly summary: string;
+  readonly quickGuide: { readonly howToPlay: string; readonly whatToWatch: string };
   readonly invariantFormula: string;
   readonly wgslComputeSource: string;
   readonly actions: readonly DeckAction[];
@@ -200,6 +201,8 @@ describe("Deck 6: float32FleetDeck (IEEE-754 Float32 Stagnation & 8-GPU Schedule
 
       float32FleetDeck.applyAction?.(fifoState, "burst-8gpu-job", fifoParams);
       float32FleetDeck.applyAction?.(backfillState, "burst-8gpu-job", backfillParams);
+      expect(fifoState.pinnedBarrierJobId).not.toBeNull();
+      expect(fifoState.barrierFlashTicks).toBeGreaterThan(0);
 
       float32FleetDeck.step(fifoState, fifoParams, 48);
       float32FleetDeck.step(backfillState, backfillParams, 48);
@@ -235,6 +238,8 @@ describe("Deck 6: float32FleetDeck (IEEE-754 Float32 Stagnation & 8-GPU Schedule
         deck.title,
         deck.domain,
         deck.summary,
+        deck.quickGuide.howToPlay,
+        deck.quickGuide.whatToWatch,
         deck.invariantFormula,
         deck.wgslComputeSource,
         ...deck.actions.map((a) => a.label),
@@ -248,5 +253,36 @@ describe("Deck 6: float32FleetDeck (IEEE-754 Float32 Stagnation & 8-GPU Schedule
       }
       expect(deck.wgslComputeSource).toContain("@compute");
     }
+
+    // Render both decks cleanly on a 960x540 Canvas2D stub, including pinned offscreen 8-GPU barrier
+    const noop = (): void => {
+      // Headless Canvas2D render stub
+    };
+    const stubCtx = {
+      fillStyle: "#000",
+      strokeStyle: "#fff",
+      lineWidth: 1,
+      font: "11px monospace",
+      fillRect: noop,
+      strokeRect: noop,
+      beginPath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      stroke: noop,
+      setLineDash: noop,
+      fillText: noop,
+      measureText: (t: string): TextMetrics => ({ width: t.length * 6 }) as TextMetrics,
+    } as unknown as CanvasRenderingContext2D;
+
+    waveTomographyDeck.render(stubCtx, 960, 540, waveState, waveParams);
+    waveTomographyDeck.render(stubCtx, 960, 540, waveState, {
+      ...waveParams,
+      labMode: "phase-optics",
+    });
+
+    for (let b = 0; b < 4; b += 1) {
+      float32FleetDeck.applyAction?.(fleetState, "burst-8gpu-job", fleetParams);
+    }
+    float32FleetDeck.render(stubCtx, 960, 540, fleetState, fleetParams);
   });
 });

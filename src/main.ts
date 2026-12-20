@@ -4,6 +4,10 @@ import type { DeckId, DeckParams, SimulationDeck } from "./core/types.ts";
 import { probeWebGpuAndCompileShaders } from "./core/webgpu.ts";
 import { ALL_DECKS, getDeckById } from "./decks/index.ts";
 
+export interface StudioController {
+  dispose(): void;
+}
+
 function repoUrl(repoLabel: string): string {
   if (repoLabel.startsWith("Scientia-finita/")) {
     return `https://github.com/${repoLabel}`;
@@ -11,7 +15,20 @@ function repoUrl(repoLabel: string): string {
   return `https://github.com/zuhalsicim/${repoLabel}`;
 }
 
-function bootstrapStudio(root: HTMLElement): void {
+function formatSliderValue(value: number, step: number): string {
+  if (value !== 0 && Math.abs(value) < 1e-3) {
+    return value.toExponential(2);
+  }
+  const stepStr = String(step);
+  if (stepStr.includes("e-")) {
+    return value.toExponential(2);
+  }
+  const dotIdx = stepStr.indexOf(".");
+  const decimals = dotIdx >= 0 ? Math.min(6, stepStr.length - dotIdx - 1) : 0;
+  return String(Number(value.toFixed(decimals)));
+}
+
+export function bootstrapStudio(root: HTMLElement): StudioController {
   const defaultDeck = ALL_DECKS[0];
   if (defaultDeck === undefined) {
     throw new Error("No simulation decks registered.");
@@ -30,39 +47,54 @@ function bootstrapStudio(root: HTMLElement): void {
   let isRunning = true;
   let stepCount = 0;
   let isPointerDown = false;
+  let rafId = 0;
+  let disposed = false;
 
   root.innerHTML = `
     <div class="studio-shell">
       <header class="topbar">
-        <div class="brand">
-          <h1>PhysDeck</h1>
-          <span>Interactive WebGPU &amp; Scientific Simulation Studio (12 Unified Repositories)</span>
+        <div class="brand-group">
+          <div class="brand">
+            <h1>PhysDeck</h1>
+            <span class="brand-sub">Interactive WebGPU &amp; Scientific Simulation Studio (12 Unified Repositories)</span>
+          </div>
+          <div class="kbd-hint" aria-label="Keyboard shortcuts">
+            Keys: [1-6] Deck | [Space] Play/Pause | [S] Step | [R] Reset
+          </div>
         </div>
         <div class="hud-strip">
           <span id="gpu-badge" class="badge badge-gpu">Probing WebGPU...</span>
-          <span id="fps-badge" class="badge">60 FPS | 0.0 ms</span>
+          <span id="fps-badge" class="badge">60 FPS | 0.00 ms/step</span>
           <span id="step-badge" class="badge">Step 0</span>
           <button id="share-btn" class="btn btn-primary" type="button">Copy Permalink</button>
           <button id="export-btn" class="btn" type="button">Export JSON</button>
+          <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
         </div>
       </header>
       <nav id="deck-tabs" class="deck-tabs" aria-label="Simulation Decks"></nav>
       <main class="workspace">
         <section class="stage-column">
           <div class="stage-header">
-            <h2 id="deck-title"></h2>
+            <div class="stage-title-row">
+              <h2 id="deck-title"></h2>
+              <div id="deck-repos" class="repo-pills"></div>
+            </div>
             <p id="deck-summary"></p>
-            <div id="deck-repos" class="repo-pills"></div>
+          </div>
+          <div class="quick-guide" aria-label="Plain-English Simulation Guide">
+            <div class="guide-item">
+              <span class="guide-tag guide-tag-try">Try This</span>
+              <span id="guide-how" class="guide-text"></span>
+            </div>
+            <div class="guide-item">
+              <span class="guide-tag guide-tag-watch">What You Are Seeing</span>
+              <span id="guide-watch" class="guide-text"></span>
+            </div>
           </div>
           <div class="canvas-card">
             <canvas id="sim-canvas" class="sim-canvas" width="960" height="540"></canvas>
           </div>
           <div id="metrics-grid" class="metrics-grid"></div>
-          <details class="inspector-card" open>
-            <summary>Mathematical Invariant &amp; WebGPU WGSL Compute Kernel</summary>
-            <div id="invariant-formula" class="invariant-line"></div>
-            <pre id="wgsl-source" class="wgsl-pre"></pre>
-          </details>
         </section>
         <aside class="sidebar">
           <div>
@@ -71,7 +103,17 @@ function bootstrapStudio(root: HTMLElement): void {
               <button id="play-btn" class="btn btn-primary" type="button">Pause</button>
               <button id="step-btn" class="btn" type="button">Step +1</button>
               <button id="reset-btn" class="btn" type="button">Reset</button>
-              <input id="seed-input" class="seed-input" type="number" min="1" max="4294967295" aria-label="Random Seed" style="width: 96px;" />
+              <label class="seed-pill" for="seed-input">
+                <span class="seed-pill-label">Seed</span>
+                <input
+                  id="seed-input"
+                  class="seed-input"
+                  type="number"
+                  min="1"
+                  max="4294967295"
+                  aria-label="Random Seed"
+                />
+              </label>
             </div>
           </div>
           <div id="actions-block">
@@ -86,8 +128,12 @@ function bootstrapStudio(root: HTMLElement): void {
             <p class="section-title">Physical &amp; Solver Parameters</p>
             <div id="controls-list" class="controls-list"></div>
           </div>
-          <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
         </aside>
+        <details class="inspector-card">
+          <summary>Mathematical Invariant &amp; WebGPU WGSL Compute Kernel (Click to expand)</summary>
+          <div id="invariant-formula" class="invariant-line"></div>
+          <pre id="wgsl-source" class="wgsl-pre"></pre>
+        </details>
       </main>
     </div>
   `;
@@ -99,6 +145,8 @@ function bootstrapStudio(root: HTMLElement): void {
   const titleEl = root.querySelector<HTMLElement>("#deck-title");
   const summaryEl = root.querySelector<HTMLElement>("#deck-summary");
   const reposEl = root.querySelector<HTMLElement>("#deck-repos");
+  const guideHowEl = root.querySelector<HTMLElement>("#guide-how");
+  const guideWatchEl = root.querySelector<HTMLElement>("#guide-watch");
   const canvas = root.querySelector<HTMLCanvasElement>("#sim-canvas");
   const metricsEl = root.querySelector<HTMLElement>("#metrics-grid");
   const invariantEl = root.querySelector<HTMLElement>("#invariant-formula");
@@ -123,6 +171,8 @@ function bootstrapStudio(root: HTMLElement): void {
     !titleEl ||
     !summaryEl ||
     !reposEl ||
+    !guideHowEl ||
+    !guideWatchEl ||
     !canvas ||
     !metricsEl ||
     !invariantEl ||
@@ -147,13 +197,17 @@ function bootstrapStudio(root: HTMLElement): void {
     throw new Error("Canvas2D context unavailable.");
   }
 
+  const syncPlayButtonLabel = (): void => {
+    playBtn.textContent = isRunning ? "Pause" : "Resume";
+  };
+
   const showToast = (msg: string): void => {
     toastEl.textContent = msg;
     window.setTimeout(() => {
       if (toastEl.textContent === msg) {
         toastEl.textContent = "";
       }
-    }, 2600);
+    }, 3000);
   };
 
   const syncUrlHash = (): void => {
@@ -163,6 +217,7 @@ function bootstrapStudio(root: HTMLElement): void {
 
   const renderMetricsDom = (): void => {
     const metrics = activeDeck.getMetrics(activeState, activeParams);
+    metricsEl.classList.toggle("metrics-six", metrics.length >= 6);
     metricsEl.innerHTML = metrics
       .map(
         (m) => `
@@ -173,69 +228,6 @@ function bootstrapStudio(root: HTMLElement): void {
       `,
       )
       .join("");
-  };
-
-  const rebuildDeckUi = (): void => {
-    tabsEl.innerHTML = "";
-    for (const deck of ALL_DECKS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `deck-tab${deck.id === activeDeck.id ? " active" : ""}`;
-      btn.textContent = deck.shortLabel;
-      btn.addEventListener("click", () => {
-        switchDeck(deck.id);
-      });
-      tabsEl.appendChild(btn);
-    }
-
-    titleEl.textContent = `${activeDeck.title} (${activeDeck.domain})`;
-    summaryEl.textContent = activeDeck.summary;
-    reposEl.innerHTML = activeDeck.unifiedRepos
-      .map(
-        (r) =>
-          `<a class="repo-pill" href="${repoUrl(r)}" target="_blank" rel="noopener noreferrer">${r}</a>`,
-      )
-      .join("");
-
-    invariantEl.textContent = `Invariant: ${activeDeck.invariantFormula}`;
-    wgslEl.textContent = activeDeck.wgslComputeSource.trim();
-    seedInput.value = String(activeSeed);
-
-    actionsRow.innerHTML = "";
-    actionsBlock.style.display = activeDeck.actions.length > 0 ? "block" : "none";
-    for (const action of activeDeck.actions) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn";
-      btn.textContent = action.label;
-      btn.addEventListener("click", () => {
-        activeDeck.applyAction?.(activeState, action.id, activeParams);
-        activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
-        renderMetricsDom();
-      });
-      actionsRow.appendChild(btn);
-    }
-
-    presetsRow.innerHTML = "";
-    for (const preset of activeDeck.presets) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn";
-      btn.textContent = preset.label;
-      btn.addEventListener("click", () => {
-        activeParams = { ...activeDeck.defaultParams(), ...preset.params };
-        activeState = activeDeck.createState(activeSeed, activeParams);
-        stepCount = 0;
-        rebuildControls();
-        syncUrlHash();
-        activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
-        renderMetricsDom();
-      });
-      presetsRow.appendChild(btn);
-    }
-
-    rebuildControls();
-    renderMetricsDom();
   };
 
   const rebuildControls = (): void => {
@@ -256,7 +248,7 @@ function bootstrapStudio(root: HTMLElement): void {
         nameSpan.textContent = ctrl.label;
         const valSpan = document.createElement("span");
         valSpan.className = "control-val";
-        valSpan.textContent = `${current}${unitSuffix}`;
+        valSpan.textContent = `${formatSliderValue(current, ctrl.step)}${unitSuffix}`;
         labelRow.append(nameSpan, valSpan);
 
         const input = document.createElement("input");
@@ -265,11 +257,16 @@ function bootstrapStudio(root: HTMLElement): void {
         input.max = String(ctrl.max);
         input.step = String(ctrl.step);
         input.value = String(current);
+        input.dataset.paramKey = ctrl.key;
         input.addEventListener("input", () => {
           const v = Number(input.value);
           activeParams[ctrl.key] = v;
-          valSpan.textContent = `${v}${unitSuffix}`;
+          valSpan.textContent = `${formatSliderValue(v, ctrl.step)}${unitSuffix}`;
           syncUrlHash();
+          if (!isRunning) {
+            activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+            renderMetricsDom();
+          }
         });
 
         wrap.append(labelRow, input);
@@ -283,6 +280,7 @@ function bootstrapStudio(root: HTMLElement): void {
         labelRow.textContent = ctrl.label;
 
         const select = document.createElement("select");
+        select.dataset.paramKey = ctrl.key;
         for (const opt of ctrl.options) {
           const o = document.createElement("option");
           o.value = opt.value;
@@ -293,6 +291,10 @@ function bootstrapStudio(root: HTMLElement): void {
         select.addEventListener("change", () => {
           activeParams[ctrl.key] = select.value;
           syncUrlHash();
+          if (!isRunning) {
+            activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+            renderMetricsDom();
+          }
         });
         wrap.append(labelRow, select);
       } else {
@@ -304,9 +306,14 @@ function bootstrapStudio(root: HTMLElement): void {
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.checked = current;
+        cb.dataset.paramKey = ctrl.key;
         cb.addEventListener("change", () => {
           activeParams[ctrl.key] = cb.checked;
           syncUrlHash();
+          if (!isRunning) {
+            activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+            renderMetricsDom();
+          }
         });
         label.append(span, cb);
         wrap.appendChild(label);
@@ -316,70 +323,172 @@ function bootstrapStudio(root: HTMLElement): void {
     }
   };
 
+  const rebuildDeckUi = (): void => {
+    tabsEl.innerHTML = "";
+    for (const deck of ALL_DECKS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `deck-tab${deck.id === activeDeck.id ? " active" : ""}`;
+      btn.textContent = deck.shortLabel;
+      btn.addEventListener("click", () => {
+        switchDeck(deck.id);
+      });
+      tabsEl.appendChild(btn);
+    }
+
+    titleEl.textContent = `${activeDeck.title} (${activeDeck.domain})`;
+    summaryEl.textContent = activeDeck.summary;
+    guideHowEl.textContent = activeDeck.quickGuide.howToPlay;
+    guideWatchEl.textContent = activeDeck.quickGuide.whatToWatch;
+    reposEl.innerHTML = activeDeck.unifiedRepos
+      .map(
+        (r) =>
+          `<a class="repo-pill" href="${repoUrl(r)}" target="_blank" rel="noopener noreferrer">${r}</a>`,
+      )
+      .join("");
+
+    invariantEl.textContent = `Invariant: ${activeDeck.invariantFormula}`;
+    wgslEl.textContent = activeDeck.wgslComputeSource.trim();
+    seedInput.value = String(activeSeed);
+
+    actionsRow.innerHTML = "";
+    actionsBlock.style.display = activeDeck.actions.length > 0 ? "block" : "none";
+    for (const action of activeDeck.actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = action.label;
+      btn.dataset.actionId = action.id;
+      btn.addEventListener("click", () => {
+        const wasAutoPaused = activeDeck.isAutoPaused?.(activeState) === true;
+        activeDeck.applyAction?.(activeState, action.id, activeParams);
+        if (wasAutoPaused && activeDeck.isAutoPaused?.(activeState) !== true && !isRunning) {
+          isRunning = true;
+          syncPlayButtonLabel();
+        }
+        rebuildControls();
+        syncUrlHash();
+        activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+        renderMetricsDom();
+      });
+      actionsRow.appendChild(btn);
+    }
+
+    presetsRow.innerHTML = "";
+    for (const preset of activeDeck.presets) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.textContent = preset.label;
+      btn.dataset.presetId = preset.id;
+      btn.addEventListener("click", () => {
+        activeParams = { ...activeDeck.defaultParams(), ...preset.params };
+        activeState = activeDeck.createState(activeSeed, activeParams);
+        stepCount = 0;
+        stepBadge.textContent = "Step 0";
+        rebuildControls();
+        syncUrlHash();
+        activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+        renderMetricsDom();
+      });
+      presetsRow.appendChild(btn);
+    }
+
+    rebuildControls();
+    renderMetricsDom();
+  };
+
   const switchDeck = (id: DeckId): void => {
     activeDeck = getDeckById(id);
     activeParams = { ...activeDeck.defaultParams() };
     activeState = activeDeck.createState(activeSeed, activeParams);
     stepCount = 0;
+    stepBadge.textContent = "Step 0";
     syncUrlHash();
     rebuildDeckUi();
     activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
   };
 
-  playBtn.addEventListener("click", () => {
+  const togglePlayPause = (): void => {
+    if (!isRunning && activeDeck.isAutoPaused?.(activeState) === true) {
+      activeDeck.clearAutoPause?.(activeState);
+    }
     isRunning = !isRunning;
-    playBtn.textContent = isRunning ? "Pause" : "Resume";
-  });
+    syncPlayButtonLabel();
+  };
 
-  stepBtn.addEventListener("click", () => {
+  const triggerSingleStep = (): void => {
+    if (activeDeck.isAutoPaused?.(activeState) === true) {
+      activeDeck.clearAutoPause?.(activeState);
+    }
     activeDeck.step(activeState, activeParams, 1);
     stepCount += 1;
     stepBadge.textContent = `Step ${stepCount}`;
+    if (activeDeck.isAutoPaused?.(activeState) === true) {
+      isRunning = false;
+      syncPlayButtonLabel();
+    }
     activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
     renderMetricsDom();
-  });
+  };
 
-  resetBtn.addEventListener("click", () => {
+  const triggerReset = (): void => {
     activeState = activeDeck.createState(activeSeed, activeParams);
     stepCount = 0;
     stepBadge.textContent = "Step 0";
     activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
     renderMetricsDom();
+  };
+
+  playBtn.addEventListener("click", () => {
+    togglePlayPause();
+  });
+
+  stepBtn.addEventListener("click", () => {
+    triggerSingleStep();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    triggerReset();
   });
 
   seedInput.addEventListener("change", () => {
     const parsed = Number(seedInput.value);
-    if (Number.isFinite(parsed) && parsed > 0) {
+    if (Number.isFinite(parsed) && parsed > 0 && (parsed >>> 0) > 0) {
       activeSeed = parsed >>> 0;
+      seedInput.value = String(activeSeed);
       activeState = activeDeck.createState(activeSeed, activeParams);
       stepCount = 0;
+      stepBadge.textContent = "Step 0";
       syncUrlHash();
       activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
       renderMetricsDom();
+    } else {
+      seedInput.value = String(activeSeed);
     }
   });
 
   shareBtn.addEventListener("click", () => {
     syncUrlHash();
     const url = window.location.href;
-    if ("clipboard" in navigator) {
+    if ("clipboard" in navigator && typeof navigator.clipboard.writeText === "function") {
       void navigator.clipboard.writeText(url).then(
         () => {
-          showToast("Permalink copied to clipboard.");
+          showToast("Permalink copied to clipboard");
         },
         () => {
-          showToast(window.location.hash);
+          showToast(`Permalink ready: ${window.location.hash}`);
         },
       );
     } else {
-      showToast(window.location.hash);
+      showToast(`Permalink ready: ${window.location.hash}`);
     }
   });
 
   exportBtn.addEventListener("click", () => {
     const snapshot = {
       studio: "PhysDeck",
-      version: "0.1.0",
+      version: "0.2.0",
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,
@@ -388,16 +497,40 @@ function bootstrapStudio(root: HTMLElement): void {
       metrics: activeDeck.getMetrics(activeState, activeParams),
       exportedAt: new Date().toISOString(),
     };
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `physdeck-${activeDeck.id}-seed${activeSeed}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Exported deterministic JSON telemetry.");
+    const jsonText = JSON.stringify(snapshot, null, 2);
+
+    const isJsdom =
+      typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("jsdom");
+    let downloaded = false;
+    if (!isJsdom && typeof URL.createObjectURL === "function") {
+      try {
+        const blob = new Blob([jsonText], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `physdeck-${activeDeck.id}-seed${activeSeed}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        downloaded = true;
+      } catch {
+        downloaded = false;
+      }
+    }
+
+    if ("clipboard" in navigator && typeof navigator.clipboard.writeText === "function") {
+      void navigator.clipboard.writeText(jsonText).then(
+        () => {
+          showToast("JSON telemetry downloaded & copied");
+        },
+        () => {
+          showToast(downloaded ? "JSON telemetry downloaded" : "JSON export failed");
+        },
+      );
+    } else {
+      showToast("JSON telemetry downloaded");
+    }
   });
 
   const dispatchPointer = (ev: PointerEvent, pressed: boolean): void => {
@@ -413,29 +546,81 @@ function bootstrapStudio(root: HTMLElement): void {
     activeDeck.handlePointer(activeState, nx, ny, pressed, activeParams);
     if (!isRunning) {
       activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
-      renderMetricsDom();
+      if (pressed) {
+        renderMetricsDom();
+      }
     }
   };
 
   canvas.addEventListener("pointerdown", (ev) => {
     isPointerDown = true;
-    canvas.setPointerCapture(ev.pointerId);
+    if (typeof canvas.setPointerCapture === "function") {
+      canvas.setPointerCapture(ev.pointerId);
+    }
     dispatchPointer(ev, true);
   });
   canvas.addEventListener("pointermove", (ev) => {
-    if (isPointerDown) {
-      dispatchPointer(ev, true);
-    }
+    dispatchPointer(ev, isPointerDown);
   });
   canvas.addEventListener("pointerup", (ev) => {
     isPointerDown = false;
     dispatchPointer(ev, false);
   });
 
+  const onKeyDown = (ev: KeyboardEvent): void => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) {
+      return;
+    }
+    const target = ev.target instanceof HTMLElement ? ev.target : null;
+    const tag = target?.tagName ?? "";
+    if (
+      tag === "INPUT" ||
+      tag === "SELECT" ||
+      tag === "TEXTAREA" ||
+      target?.isContentEditable === true
+    ) {
+      return;
+    }
+
+    if (ev.code === "Space" || ev.key === " ") {
+      if (tag === "SUMMARY" || tag === "A") {
+        return;
+      }
+      ev.preventDefault();
+      togglePlayPause();
+      return;
+    }
+
+    if (ev.key === "s" || ev.key === "S") {
+      ev.preventDefault();
+      triggerSingleStep();
+      return;
+    }
+
+    if (ev.key === "r" || ev.key === "R") {
+      ev.preventDefault();
+      triggerReset();
+      return;
+    }
+
+    if (ev.key >= "1" && ev.key <= "6") {
+      const idx = Number(ev.key) - 1;
+      const deck = ALL_DECKS[idx];
+      if (deck !== undefined) {
+        ev.preventDefault();
+        switchDeck(deck.id);
+      }
+    }
+  };
+
+  window.addEventListener("keydown", onKeyDown);
+
   void probeWebGpuAndCompileShaders(ALL_DECKS.map((d) => d.wgslComputeSource)).then(
     (report) => {
-      gpuBadge.textContent = report.modeLabel;
-      gpuBadge.title = report.adapterLabel;
+      if (!disposed) {
+        gpuBadge.textContent = report.modeLabel;
+        gpuBadge.title = report.adapterLabel;
+      }
     },
   );
 
@@ -448,6 +633,9 @@ function bootstrapStudio(root: HTMLElement): void {
   let lastHudUpdateTs = 0;
 
   const tick = (now: number): void => {
+    if (disposed) {
+      return;
+    }
     const dtFrame = Math.max(1, now - lastFrameTs);
     lastFrameTs = now;
     smoothedFrameInterval = smoothedFrameInterval * 0.9 + dtFrame * 0.1;
@@ -459,6 +647,13 @@ function bootstrapStudio(root: HTMLElement): void {
       const elapsed = performance.now() - t0;
       smoothedComputeMs = smoothedComputeMs * 0.88 + elapsed * 0.12;
       stepCount += 1;
+
+      if (activeDeck.isAutoPaused?.(activeState) === true) {
+        isRunning = false;
+        syncPlayButtonLabel();
+        renderMetricsDom();
+        showToast("Auto-paused at t = 0: initial microstate restored");
+      }
     }
 
     if (now - lastHudUpdateTs > 120) {
@@ -469,10 +664,18 @@ function bootstrapStudio(root: HTMLElement): void {
       renderMetricsDom();
     }
 
-    window.requestAnimationFrame(tick);
+    rafId = window.requestAnimationFrame(tick);
   };
 
-  window.requestAnimationFrame(tick);
+  rafId = window.requestAnimationFrame(tick);
+
+  return {
+    dispose(): void {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("keydown", onKeyDown);
+    },
+  };
 }
 
 const appRoot = document.querySelector<HTMLElement>("#app");
