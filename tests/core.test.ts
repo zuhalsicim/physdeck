@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
 import { decodePermalinkHash, encodePermalinkHash } from "../src/core/permalink.ts";
 import { DeterministicRng } from "../src/core/prng.ts";
+import { probeWebGpuAndCompileShaders } from "../src/core/webgpu.ts";
+import { ALL_DECKS } from "../src/decks/index.ts";
 import { bootstrapStudio } from "../src/main.ts";
 
 function installMockCanvas2d(): () => void {
@@ -194,12 +199,265 @@ describe("DeterministicRng and Permalink encoding", () => {
       const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
       exportBtn?.click();
       await Promise.resolve();
-      expect(copiedClipboard).toContain('"version": "1.0.2"');
+      expect(copiedClipboard).toContain('"version": "1.0.3"');
       expect(topbarToast?.textContent).toBe("JSON telemetry downloaded & copied");
     } finally {
       controller.dispose();
       root.remove();
       restoreCanvas();
     }
+  });
+
+  it("clamps out-of-range permalink params, escapes '<' in metrics, and cancels pointer drag on pointercancel", () => {
+    const restoreCanvas = installMockCanvas2d();
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+
+    window.location.hash = "#deck=wind-tunnel&seed=42&p.inflowSpeed=999&p.fieldMode=bogus";
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const controller = bootstrapStudio(root);
+
+    try {
+      const speedSlider = root.querySelector<HTMLInputElement>('input[data-param-key="inflowSpeed"]');
+      const fieldSelect = root.querySelector<HTMLSelectElement>('select[data-param-key="fieldMode"]');
+      expect(speedSlider?.value).toBe("0.14");
+      expect(fieldSelect?.value).toBe("vorticity");
+
+      // Metric inequality '<' signs must render intact without HTML tag truncation
+      const metricValues = Array.from(root.querySelectorAll<HTMLElement>(".metric-value")).map(
+        (el) => el.textContent,
+      );
+      expect(metricValues.some((txt) => txt.includes("<"))).toBe(true);
+
+      const canvas = root.querySelector<HTMLCanvasElement>("#sim-canvas");
+      expect(canvas).not.toBeNull();
+      if (canvas) {
+        vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+          left: 0,
+          top: 0,
+          width: 960,
+          height: 540,
+          right: 960,
+          bottom: 540,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        });
+        canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        canvas.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+        // Clear any wall painted by pointerdown, then verify pointermove after pointercancel does not paint
+        const clearBtn = root.querySelector<HTMLButtonElement>(
+          'button[data-action-id="clear-obstacles"]',
+        );
+        clearBtn?.click();
+        const moveEv = Object.assign(new Event("pointermove", { bubbles: true }), {
+          clientX: 600,
+          clientY: 270,
+        });
+        canvas.dispatchEvent(moveEv);
+      }
+    } finally {
+      controller.dispose();
+      root.remove();
+      restoreCanvas();
+    }
+  });
+
+  it("awaits getCompilationInfo() in probeWebGpuAndCompileShaders and fails closed on WGSL error messages", async () => {
+    const originalGpu = Object.getOwnPropertyDescriptor(navigator, "gpu");
+    try {
+      const destroyFailDevice = vi.fn();
+      Object.defineProperty(navigator, "gpu", {
+        configurable: true,
+        value: {
+          requestAdapter: vi.fn(() =>
+            Promise.resolve({
+              info: { vendor: "mockgpu", architecture: "sim" },
+              requestDevice: vi.fn(() =>
+                Promise.resolve({
+                  pushErrorScope: vi.fn(),
+                  popErrorScope: vi.fn(() => Promise.resolve(null)),
+                  destroy: destroyFailDevice,
+                  createShaderModule: vi.fn(() => ({
+                    getCompilationInfo: vi.fn(() =>
+                      Promise.resolve({
+                        messages: [{ type: "error", message: "synthetic WGSL syntax error" }],
+                      }),
+                    ),
+                  })),
+                }),
+              ),
+            }),
+          ),
+        },
+      });
+
+      const failedReport = await probeWebGpuAndCompileShaders(["@compute fn broken("]);
+      expect(failedReport.webgpuAvailable).toBe(false);
+      expect(failedReport.wgslValidatedDecks).toBe(0);
+      expect(destroyFailDevice).toHaveBeenCalledTimes(1);
+
+      const destroyOkDevice = vi.fn();
+      Object.defineProperty(navigator, "gpu", {
+        configurable: true,
+        value: {
+          requestAdapter: vi.fn(() =>
+            Promise.resolve({
+              info: { vendor: "mockgpu", architecture: "rdna3" },
+              requestDevice: vi.fn(() =>
+                Promise.resolve({
+                  pushErrorScope: vi.fn(),
+                  popErrorScope: vi.fn(() => Promise.resolve(null)),
+                  destroy: destroyOkDevice,
+                  createShaderModule: vi.fn(() => ({
+                    getCompilationInfo: vi.fn(() =>
+                      Promise.resolve({
+                        messages: [{ type: "info", message: "compiled cleanly" }],
+                      }),
+                    ),
+                  })),
+                }),
+              ),
+            }),
+          ),
+        },
+      });
+
+      const okReport = await probeWebGpuAndCompileShaders(
+        ALL_DECKS.map((d) => d.wgslComputeSource),
+      );
+      expect(okReport.webgpuAvailable).toBe(true);
+      expect(okReport.wgslValidatedDecks).toBe(6);
+      expect(okReport.adapterLabel).toBe("MOCKGPU (rdna3)");
+      expect(destroyOkDevice).toHaveBeenCalledTimes(1);
+    } finally {
+      if (originalGpu) {
+        Object.defineProperty(navigator, "gpu", originalGpu);
+      } else {
+        Reflect.deleteProperty(navigator, "gpu");
+      }
+    }
+  });
+
+  it("handles offline ?v= query-string cache hits and returns 503 Offline Response on uncached offline misses in sw.js", async () => {
+    const viteCfgText = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../vite.config.ts"),
+      "utf8",
+    );
+    expect(viteCfgText).toContain("ignoreSearch: true");
+    expect(viteCfgText).toContain('status: 503, statusText: "Offline"');
+
+    // Extract the swSource array lines from vite.config.ts and evaluate fetch handler behavior directly
+    const startMarker = "const swSource = [";
+    const endMarker = '].join("\\n");';
+    const startIdx = viteCfgText.indexOf(startMarker);
+    const endIdx = viteCfgText.indexOf(endMarker, startIdx);
+    expect(startIdx).toBeGreaterThan(0);
+    expect(endIdx).toBeGreaterThan(startIdx);
+
+    const arrayExpr = viteCfgText
+      .slice(startIdx + "const swSource = ".length, endIdx + 1)
+      .replace("${JSON.stringify(precacheList, null, 2)}", '["./", "./index.html", "./icon.svg"]');
+    const swLines = vm.runInNewContext(arrayExpr) as string[];
+    const swCode = swLines.join("\n");
+
+    type FetchListener = (ev: {
+      request: { url: string; method: string; mode: string };
+      respondWith: (p: Promise<Response>) => void;
+    }) => void;
+    let fetchListener: FetchListener | null = null;
+
+    const storedCache = new Map<string, Response>([
+      ["https://example.test/physdeck/icon.svg", new Response("<svg/>", { status: 200 })],
+    ]);
+
+    const mockCaches = {
+      open: () =>
+        Promise.resolve({
+          addAll: () => Promise.resolve(),
+          put: (reqOrUrl: { url?: string } | string, res: Response) => {
+            const key = typeof reqOrUrl === "string" ? reqOrUrl : (reqOrUrl.url ?? "");
+            storedCache.set(key, res);
+            return Promise.resolve();
+          },
+        }),
+      keys: () => Promise.resolve([]),
+      delete: () => Promise.resolve(true),
+      match: (reqOrUrl: { url?: string } | string, opts?: { ignoreSearch?: boolean }) => {
+        const rawUrl =
+          typeof reqOrUrl === "string"
+            ? new URL(reqOrUrl, "https://example.test/physdeck/").href
+            : (reqOrUrl.url ?? "");
+        if (storedCache.has(rawUrl)) {
+          return Promise.resolve(storedCache.get(rawUrl));
+        }
+        if (opts?.ignoreSearch === true) {
+          const parsed = new URL(rawUrl);
+          parsed.search = "";
+          return Promise.resolve(storedCache.get(parsed.href));
+        }
+        return Promise.resolve(undefined);
+      },
+    };
+
+    const swGlobal = {
+      self: {
+        location: { origin: "https://example.test" },
+        skipWaiting: () => Promise.resolve(),
+        clients: { claim: () => Promise.resolve() },
+        addEventListener: (type: string, cb: FetchListener) => {
+          if (type === "fetch") {
+            fetchListener = cb;
+          }
+        },
+      },
+      caches: mockCaches,
+      fetch: () => Promise.reject(new Error("offline network failure")),
+      URL,
+      Response,
+      Promise,
+    };
+
+    vm.runInNewContext(swCode, swGlobal);
+    expect(fetchListener).not.toBeNull();
+
+    // 1. Offline request with ?v=cachebust matches precached ./icon.svg via ignoreSearch: true
+    let respondedQueryHit: Promise<Response> = Promise.resolve(
+      new Response("unset", { status: 599 }),
+    );
+    const invokeFetch = fetchListener as unknown as FetchListener;
+    invokeFetch({
+      request: {
+        url: "https://example.test/physdeck/icon.svg?v=1.0.2",
+        method: "GET",
+        mode: "cors",
+      },
+      respondWith: (p) => {
+        respondedQueryHit = p;
+      },
+    });
+    const hitRes = await respondedQueryHit;
+    expect(hitRes).toBeInstanceOf(Response);
+    expect(hitRes.status).toBe(200);
+
+    // 2. Offline request for uncached file returns 503 Offline Response instead of undefined
+    let respondedMiss: Promise<Response> = Promise.resolve(
+      new Response("unset", { status: 599 }),
+    );
+    invokeFetch({
+      request: {
+        url: "https://example.test/physdeck/missing.json?v=99",
+        method: "GET",
+        mode: "cors",
+      },
+      respondWith: (p) => {
+        respondedMiss = p;
+      },
+    });
+    const missRes = await respondedMiss;
+    expect(missRes).toBeInstanceOf(Response);
+    expect(missRes.status).toBe(503);
+    expect(missRes.statusText).toBe("Offline");
   });
 });

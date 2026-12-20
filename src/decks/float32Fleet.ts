@@ -128,7 +128,44 @@ function parseSchedulerPolicy(raw: string): SchedulerPolicy {
   return raw === "fifo" ? "fifo" : "backfill";
 }
 
-function initializeStencilFields(state: Float32FleetState, baseTempK: number): void {
+function clampBaseTempK(rawTempK: number): number {
+  return Math.max(-1e6, Math.min(1e6, rawTempK));
+}
+
+function recomputeStencilErrorTelemetry(state: Float32FleetState): void {
+  const baseTempK = state.cachedBaseTempK;
+  let addedEnergyExact = 0.0;
+  let addedEnergyRaw = 0.0;
+  let errShiftSq = 0.0;
+  let exactAnomSq = 0.0;
+
+  const totalCells = STENCIL_COLS * STENCIL_ROWS;
+  for (let i = 0; i < totalCells; i += 1) {
+    const exNow = state.exactF64[i] ?? baseTempK;
+    const exInit = state.exactInitF64[i] ?? baseTempK;
+    addedEnergyExact += exNow - exInit;
+
+    const rawNow = state.rawF32[i] ?? 0;
+    const rawInit = state.rawInitF32[i] ?? 0;
+    addedEnergyRaw += rawNow - rawInit;
+
+    const exactAnom = exNow - baseTempK;
+    const shiftAnom = state.shiftedF32[i] ?? 0;
+    const diff = shiftAnom - exactAnom;
+    errShiftSq += diff * diff;
+    exactAnomSq += exactAnom * exactAnom;
+  }
+
+  state.rawRelativeEnergyLoss =
+    Math.abs(addedEnergyExact) > 1e-15
+      ? Math.min(1.0, Math.abs(addedEnergyExact - addedEnergyRaw) / Math.abs(addedEnergyExact))
+      : 0.0;
+  state.shiftedRelativeError =
+    exactAnomSq > 1e-24 ? Math.sqrt(errShiftSq / exactAnomSq) : 0.0;
+}
+
+function initializeStencilFields(state: Float32FleetState, baseTempKRaw: number): void {
+  const baseTempK = clampBaseTempK(baseTempKRaw);
   const rng = new DeterministicRng((state.seed ^ 0x2f6e2b1) >>> 0);
   state.cachedBaseTempK = baseTempK;
   state.ulpAtBaseK = float32Ulp(baseTempK);
@@ -187,10 +224,11 @@ function radiativeShape(col: number, row: number, stepIdx: number): number {
 
 function stepStencilOnce(
   state: Float32FleetState,
-  baseTempK: number,
+  baseTempKRaw: number,
   forcingAmplitude: number,
   diffusionAlpha: number,
 ): void {
+  const baseTempK = clampBaseTempK(baseTempKRaw);
   if (Math.abs(baseTempK - state.cachedBaseTempK) > 1e-9) {
     initializeStencilFields(state, baseTempK);
   }
@@ -277,35 +315,7 @@ function stepStencilOnce(
   state.stencilStep += 1;
 
   state.stagnantCellFraction = activeUpdates > 0 ? stagnantCount / activeUpdates : 0.0;
-
-  let addedEnergyExact = 0.0;
-  let addedEnergyRaw = 0.0;
-  let errShiftSq = 0.0;
-  let exactAnomSq = 0.0;
-
-  const totalCells = STENCIL_COLS * STENCIL_ROWS;
-  for (let i = 0; i < totalCells; i += 1) {
-    const exNow = state.exactF64[i] ?? baseTempK;
-    const exInit = state.exactInitF64[i] ?? baseTempK;
-    addedEnergyExact += exNow - exInit;
-
-    const rawNow = state.rawF32[i] ?? 0;
-    const rawInit = state.rawInitF32[i] ?? 0;
-    addedEnergyRaw += rawNow - rawInit;
-
-    const exactAnom = exNow - baseTempK;
-    const shiftAnom = state.shiftedF32[i] ?? 0;
-    const diff = shiftAnom - exactAnom;
-    errShiftSq += diff * diff;
-    exactAnomSq += exactAnom * exactAnom;
-  }
-
-  state.rawRelativeEnergyLoss =
-    Math.abs(addedEnergyExact) > 1e-15
-      ? Math.min(1.0, Math.abs(addedEnergyExact - addedEnergyRaw) / Math.abs(addedEnergyExact))
-      : 0.0;
-  state.shiftedRelativeError =
-    exactAnomSq > 1e-24 ? Math.sqrt(errShiftSq / exactAnomSq) : 0.0;
+  recomputeStencilErrorTelemetry(state);
 }
 
 function initializeClusterQueue(state: Float32FleetState): void {
@@ -503,11 +513,12 @@ function stepClusterOnce(
       let projectedFree = freeLanes.length;
       let shadowStartTick = now;
       for (const rj of sortedRunning) {
-        projectedFree += rj.gpusRequired;
-        shadowStartTick = rj.endTick ?? now;
-        if (projectedFree >= headJob.gpusRequired) {
+        const endT = rj.endTick ?? now;
+        if (projectedFree >= headJob.gpusRequired && endT > shadowStartTick) {
           break;
         }
+        projectedFree += rj.gpusRequired;
+        shadowStartTick = endT;
       }
       let surplusAtShadow = Math.max(0, projectedFree - headJob.gpusRequired);
 
@@ -836,7 +847,7 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
   },
 
   createState(seed: number, params: DeckParams): Float32FleetState {
-    const baseTempK = numParam(params, "baseTempK", 288.15);
+    const baseTempK = clampBaseTempK(numParam(params, "baseTempK", 288.15));
     const n = STENCIL_COLS * STENCIL_ROWS;
 
     const state: Float32FleetState = {
@@ -951,14 +962,31 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
     isPressed: boolean,
     params: DeckParams,
   ): void {
-    if (!isPressed || normY > 0.52) {
+    if (!isPressed) {
       return;
     }
-    const forcingAmp = numParam(params, "forcingAmplitude", 6e-6);
-    const localX = ((normX * 3.0) % 1.0 + 1.0) % 1.0;
-    const localY = Math.max(0.0, Math.min(1.0, (normY - 0.1) / 0.36));
-    const cx = localX * (STENCIL_COLS - 1);
-    const cy = localY * (STENCIL_ROWS - 1);
+    // Rendered top stencil sub-panels on 960 x 540 stage:
+    // gx = 24 + p * 308, subW = 296 (p in 0..2); gridY = 74, gridH = 169
+    const px = normX * 960.0;
+    const py = normY * 540.0;
+    if (py < 68.0 || py > 249.0) {
+      return;
+    }
+    let localX = -1.0;
+    for (let p = 0; p < 3; p += 1) {
+      const gx = 24.0 + p * 308.0;
+      if (px >= gx && px <= gx + 296.0) {
+        localX = (px - gx) / 296.0;
+        break;
+      }
+    }
+    if (localX < 0.0) {
+      return;
+    }
+    const localY = Math.max(0.0, Math.min(1.0, (py - 74.0) / 169.0));
+    const forcingAmp = Math.max(1e-7, numParam(params, "forcingAmplitude", 6e-6));
+    const cx = Math.max(0.0, Math.min(STENCIL_COLS - 1, localX * STENCIL_COLS - 0.5));
+    const cy = Math.max(0.0, Math.min(STENCIL_ROWS - 1, localY * STENCIL_ROWS - 0.5));
 
     for (let r = 0; r < STENCIL_ROWS; r += 1) {
       const dy = r - cy;
@@ -975,6 +1003,7 @@ export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
         }
       }
     }
+    recomputeStencilErrorTelemetry(state);
   },
 
   render(

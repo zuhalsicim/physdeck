@@ -753,11 +753,7 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
         if (state.hppEntropyHistory.length > 200) {
           state.hppEntropyHistory.shift();
         }
-        if (
-          state.hppTimeReversed &&
-          state.hppStopAtOriginArmed &&
-          state.hppSignedStep === 0
-        ) {
+        if (state.hppStopAtOriginArmed && state.hppSignedStep === 0) {
           state.pausedAtOrigin = true;
           state.hppStopAtOriginArmed = false;
           break;
@@ -795,14 +791,19 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
   applyAction(state: AutomataGasState, actionId: string, params: DeckParams): void {
     const mode = parseEngineMode(strParam(params, "engineMode", "hpp-gas"));
     if (actionId === "reverse-time") {
-      if (state.pausedAtOrigin) {
+      if (mode !== "hpp-gas") {
+        params.engineMode = "hpp-gas";
+      }
+      if (state.pausedAtOrigin || state.hppSignedStep === 0) {
         state.pausedAtOrigin = false;
         state.hppStopAtOriginArmed = false;
         state.hppTimeReversed = false;
         return;
       }
       state.hppTimeReversed = !state.hppTimeReversed;
-      state.hppStopAtOriginArmed = state.hppTimeReversed && state.hppSignedStep > 0;
+      state.hppStopAtOriginArmed =
+        (state.hppTimeReversed && state.hppSignedStep > 0) ||
+        (!state.hppTimeReversed && state.hppSignedStep < 0);
       return;
     }
 
@@ -871,6 +872,13 @@ export const automataGasDeck: SimulationDeck<AutomataGasState> = {
       state.hppTotalParticles = countHppParticles(state.hppGrid);
       state.hppInitialParticles = state.hppTotalParticles;
       state.hppEntropy = computeHppSpatialEntropy(state.hppGrid, state.hppMacroCounts);
+      if (state.hppSignedStep === 0) {
+        state.initialHppGrid.set(state.hppGrid);
+        state.hppInitialEntropy = state.hppEntropy;
+        if (state.hppEntropyHistory.length <= 1) {
+          state.hppEntropyHistory[0] = state.hppInitialEntropy;
+        }
+      }
       return;
     }
 

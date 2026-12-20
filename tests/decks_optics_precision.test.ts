@@ -135,6 +135,24 @@ describe("Deck 5: waveTomographyDeck (Sparse Radon Tomography & 2D FFT Wave Opti
     waveTomographyDeck.handlePointer?.(state, 0.18, 0.5, true, params);
     expect(state.focalCorrelation).not.toBe(corrBeforePointer);
     expect(Math.abs(state.focalEnergy - state.apertureEnergy)).toBeLessThan(1e-12);
+
+    // Bottom edge of Panel 1 square (y = 334 / 540) reaches bottom rows of 64x64 phaseMask,
+    // whereas clicking below the square inside the legend (y = 440 / 540) does not mutate phaseMask
+    const snapshotBeforeBottom = new Float64Array(state.phaseMask);
+    waveTomographyDeck.handlePointer?.(state, 164 / 960, 334 / 540, true, params);
+    let bottomRowsChanged = 0;
+    for (let r = 58; r < OPTICS_SIZE; r += 1) {
+      for (let c = 0; c < OPTICS_SIZE; c += 1) {
+        if (state.phaseMask[r * OPTICS_SIZE + c] !== snapshotBeforeBottom[r * OPTICS_SIZE + c]) {
+          bottomRowsChanged += 1;
+        }
+      }
+    }
+    expect(bottomRowsChanged).toBeGreaterThan(5);
+
+    const snapshotBeforeLegend = new Float64Array(state.phaseMask);
+    waveTomographyDeck.handlePointer?.(state, 164 / 960, 440 / 540, true, params);
+    expect(state.phaseMask).toEqual(snapshotBeforeLegend);
   });
 });
 
@@ -215,6 +233,78 @@ describe("Deck 6: float32FleetDeck (IEEE-754 Float32 Stagnation & 8-GPU Schedule
     }
 
     expect(strictlyHigherCount).toBeGreaterThan(0);
+  });
+
+  it("never exceeds 8 busy GPUs and never delays head-of-queue job past its shadow reservation under EASY-Backfill", () => {
+    const params: DeckParams = {
+      ...float32FleetDeck.defaultParams(),
+      schedulerPolicy: "backfill",
+      arrivalRate: 0.85,
+    };
+    const state = float32FleetDeck.createState(20261220, params);
+
+    const shadowReservationByJobId = new Map<number, number>();
+
+    const computeShadowTick = (): void => {
+      const head = state.waitQueue[0];
+      if (!head || shadowReservationByJobId.has(head.id)) {
+        return;
+      }
+      let freeNow = 8;
+      for (const rj of state.runningJobs) {
+        freeNow -= rj.gpusRequired;
+      }
+      if (freeNow >= head.gpusRequired) {
+        shadowReservationByJobId.set(head.id, state.clusterTick);
+        return;
+      }
+      const sorted = [...state.runningJobs].sort(
+        (a, b) => (a.endTick ?? state.clusterTick) - (b.endTick ?? state.clusterTick),
+      );
+      let proj = freeNow;
+      let shadow = state.clusterTick;
+      for (const rj of sorted) {
+        proj += rj.gpusRequired;
+        shadow = rj.endTick ?? state.clusterTick;
+        if (proj >= head.gpusRequired) {
+          break;
+        }
+      }
+      shadowReservationByJobId.set(head.id, shadow);
+    };
+
+    computeShadowTick();
+
+    for (let tick = 0; tick < 180; tick += 1) {
+      if (tick % 35 === 10) {
+        float32FleetDeck.applyAction?.(state, "burst-8gpu-job", params);
+      }
+      float32FleetDeck.step(state, params, 1);
+
+      // Verify capacity <= 8 and disjoint lane assignments in [0, 7]
+      const laneSet = new Set<number>();
+      let busyGpus = 0;
+      for (const rj of state.runningJobs) {
+        busyGpus += rj.gpusRequired;
+        expect(rj.assignedLanes.length).toBe(rj.gpusRequired);
+        for (const lane of rj.assignedLanes) {
+          expect(lane).toBeGreaterThanOrEqual(0);
+          expect(lane).toBeLessThan(8);
+          expect(laneSet.has(lane)).toBe(false);
+          laneSet.add(lane);
+        }
+        const reservedShadow = shadowReservationByJobId.get(rj.id);
+        if (reservedShadow !== undefined && rj.startTick !== null) {
+          expect(rj.startTick).toBeLessThanOrEqual(reservedShadow);
+        }
+      }
+      expect(busyGpus).toBeLessThanOrEqual(8);
+
+      computeShadowTick();
+    }
+
+    expect(state.backfilledJobsCount).toBeGreaterThan(5);
+    expect(shadowReservationByJobId.size).toBeGreaterThan(5);
   });
 
   it("validates presets, WGSL compute kernels, and punctuation hygiene across both decks", () => {

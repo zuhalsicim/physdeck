@@ -36,24 +36,40 @@ export async function probeWebGpuAndCompileShaders(
     }
 
     const device = await adapter.requestDevice();
-    let compiled = 0;
-    for (const code of wgslShaders) {
-      if (code.trim().length > 0) {
-        device.createShaderModule({ code });
-        compiled += 1;
+    try {
+      let compiled = 0;
+      for (const code of wgslShaders) {
+        if (code.trim().length > 0) {
+          device.pushErrorScope("validation");
+          const shaderModule = device.createShaderModule({ code });
+          const compilationInfo = await shaderModule.getCompilationInfo();
+          const validationError = await device.popErrorScope();
+          const hasCompileError = compilationInfo.messages.some((msg) => msg.type === "error");
+          if (hasCompileError || validationError !== null) {
+            return {
+              webgpuAvailable: false,
+              adapterLabel: "WGSL Compilation Error (CPU Fallback)",
+              wgslValidatedDecks: 0,
+              modeLabel: "CPU Fallback (60 FPS)",
+            };
+          }
+          compiled += 1;
+        }
       }
+
+      const info = adapter.info;
+      const vendor = info.vendor ? info.vendor.toUpperCase() : "WebGPU";
+      const arch = info.architecture ? ` (${info.architecture})` : "";
+
+      return {
+        webgpuAvailable: true,
+        adapterLabel: `${vendor}${arch}`,
+        wgslValidatedDecks: compiled,
+        modeLabel: `WebGPU Active (${compiled} WGSL kernels ready)`,
+      };
+    } finally {
+      device.destroy();
     }
-
-    const info = adapter.info;
-    const vendor = info.vendor ? info.vendor.toUpperCase() : "WebGPU";
-    const arch = info.architecture ? ` (${info.architecture})` : "";
-
-    return {
-      webgpuAvailable: true,
-      adapterLabel: `${vendor}${arch}`,
-      wgslValidatedDecks: compiled,
-      modeLabel: `WebGPU Active (${compiled} WGSL kernels ready)`,
-    };
   } catch {
     return {
       webgpuAvailable: false,

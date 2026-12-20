@@ -628,6 +628,7 @@ function rebuildSinogramAndResetRecon(
   state.cachedNoiseSigma = noiseSigma;
   state.xRecon.fill(0.0);
   state.xPrev.fill(0.0);
+  state.residualVec.fill(0.0);
   state.tomoIteration = 0;
   state.minRelativeL2Error = 1.0;
   state.residualHistory.length = 0;
@@ -1084,15 +1085,17 @@ fn radon_sirt_backproject(@builtin(global_invocation_id) gid: vec3<u32>) {
   let yf = 1.0 - (2.0 * (f32(gid.y) + 0.5)) / f32(n);
 
   var backproj: f32 = 0.0;
-  let det_max = f32(params.num_detectors - 1u);
-  for (var a: u32 = 0u; a < params.num_angles; a = a + 1u) {
-    let theta = (f32(a) * 3.14159265) / f32(params.num_angles);
+  let safe_dets = max(params.num_detectors, 2u);
+  let safe_angles = max(params.num_angles, 1u);
+  let det_max = f32(safe_dets - 1u);
+  for (var a: u32 = 0u; a < safe_angles; a = a + 1u) {
+    let theta = (f32(a) * 3.14159265) / f32(safe_angles);
     let s = xf * cos(theta) + yf * sin(theta);
     let df = ((s + 0.94) / 1.88) * det_max;
     if (df >= 0.0 && df < det_max) {
       let d0 = u32(floor(df));
       let frac = df - f32(d0);
-      let base = a * params.num_detectors + d0;
+      let base = a * safe_dets + d0;
       let r0 = sinogram_residual[base];
       let r1 = sinogram_residual[base + 1u];
       backproj = backproj + ((1.0 - frac) * r0 + frac * r1) * (2.7 / f32(n * 2u));
@@ -1417,15 +1420,27 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
     if (!isPressed) {
       return;
     }
+    // Rendered square bounds inside 960 x 540 stage:
+    // Panel 1 X in [27, 301], Panel 3 X in [659, 933], Square Y in [62, 336] (274 x 274 px)
+    const sqY0 = 62.0 / 540.0;
+    const sqYSpan = 274.0 / 540.0;
+    if (normY < sqY0 - 0.015 || normY > sqY0 + sqYSpan + 0.015) {
+      return;
+    }
+    const localY = Math.max(0.0, Math.min(1.0, (normY - sqY0) / sqYSpan));
     const mode = parseLabMode(strParam(params, "labMode", "tomography"));
 
-    // Map pointer inside Panel 1 when hovering over the left panel, otherwise across [0, 1]
-    const localX = normX <= 0.34 ? Math.max(0.0, Math.min(1.0, (normX - 0.02) / 0.3)) : normX;
-    const localY = Math.max(0.0, Math.min(1.0, (normY - 0.12) / 0.78));
+    const p1X0 = 27.0 / 960.0;
+    const p3X0 = 659.0 / 960.0;
+    const sqXSpan = 274.0 / 960.0;
 
     if (mode === "phase-optics") {
-      const cx = localX * (OPTICS_SIZE - 1);
-      const cy = localY * (OPTICS_SIZE - 1);
+      if (normX > p1X0 + sqXSpan + 0.02) {
+        return;
+      }
+      const localX = Math.max(0.0, Math.min(1.0, (normX - p1X0) / sqXSpan));
+      const cx = Math.max(0.0, Math.min(OPTICS_SIZE - 1, localX * OPTICS_SIZE - 0.5));
+      const cy = Math.max(0.0, Math.min(OPTICS_SIZE - 1, localY * OPTICS_SIZE - 0.5));
       const radiusSq = 20.0;
 
       for (let r = 0; r < OPTICS_SIZE; r += 1) {
@@ -1442,8 +1457,16 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
       }
       evaluateFraunhoferField(state, false);
     } else {
-      const cx = localX * (PHANTOM_SIZE - 1);
-      const cy = localY * (PHANTOM_SIZE - 1);
+      let localX: number;
+      if (normX <= p1X0 + sqXSpan + 0.02) {
+        localX = Math.max(0.0, Math.min(1.0, (normX - p1X0) / sqXSpan));
+      } else if (normX >= p3X0 - 0.02) {
+        localX = Math.max(0.0, Math.min(1.0, (normX - p3X0) / sqXSpan));
+      } else {
+        return;
+      }
+      const cx = Math.max(0.0, Math.min(PHANTOM_SIZE - 1, localX * PHANTOM_SIZE - 0.5));
+      const cy = Math.max(0.0, Math.min(PHANTOM_SIZE - 1, localY * PHANTOM_SIZE - 0.5));
       for (let r = 0; r < PHANTOM_SIZE; r += 1) {
         const dy = r - cy;
         for (let c = 0; c < PHANTOM_SIZE; c += 1) {
@@ -1523,7 +1546,7 @@ export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
         [
           "True slice inside the CT scanner.",
           "Hidden from solver; scores RelErr.",
-          "Drag Panel 1 to add test artifact.",
+          "Drag Panel 1 or 3 to add recon artifact.",
         ],
       );
 

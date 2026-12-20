@@ -80,7 +80,10 @@ export interface JbeamFfbState {
   readonly fftSpectrum: Float64Array;
   readonly scratchFx: Float64Array;
   readonly scratchFy: Float64Array;
+  readonly scratchFxDamp: Float64Array;
+  readonly scratchFyDamp: Float64Array;
   readonly scratchSumK: Float64Array;
+  readonly scratchSumC: Float64Array;
   readonly scratchFftRe: Float64Array;
   readonly scratchFftIm: Float64Array;
   ringWriteIdx: number;
@@ -167,7 +170,7 @@ fn step_jbeam_2000hz(@builtin(global_invocation_id) gid : vec3<u32>) {
   }
 
   let invMass = 1.0 / max(node.mass, 0.05);
-  gershgorinOut[i] = sqrt(2.0 * sumK * invMass) * params.dt;
+  gershgorinOut[i] = select(0.0, sqrt(2.0 * sumK * invMass) * params.dt, node.pinned == 0u);
 
   if (node.pinned == 0u) {
     node.vel = node.vel + (force * invMass) * params.dt;
@@ -224,8 +227,8 @@ export function computeJbeamStability(
   state: JbeamFfbState,
   params: DeckParams,
 ): JbeamStabilityReport {
-  const spokeSpring = numParam(params, "spokeSpring", 140000);
-  const hubMassKg = numParam(params, "hubMassKg", 6.5);
+  const spokeSpring = Math.max(1000, numParam(params, "spokeSpring", 140000));
+  const hubMassKg = Math.max(0.05, numParam(params, "hubMassKg", 6.5));
 
   const hubNode = state.nodes[IDX_HUB];
   if (hubNode !== undefined) {
@@ -344,7 +347,8 @@ function fftRadix2InPlace(real: Float64Array, imag: Float64Array): void {
   }
 }
 
-function recomputeFfbTelemetry(state: JbeamFfbState, ffbLimitNm: number): void {
+function recomputeFfbTelemetry(state: JbeamFfbState, ffbLimitNmRaw: number): void {
+  const ffbLimitNm = Math.max(0.5, ffbLimitNmRaw);
   const real = state.scratchFftRe;
   const imag = state.scratchFftIm;
 
@@ -514,11 +518,11 @@ function stepPhysicsSubstep(
   params: DeckParams,
   enableKerbExcitation = true,
 ): void {
-  const spokeSpring = numParam(params, "spokeSpring", 140000);
-  const hubMassKg = numParam(params, "hubMassKg", 6.5);
-  const beamDamp = numParam(params, "beamDamp", 320);
-  const kerbFreqHz = numParam(params, "kerbFreqHz", 12);
-  const ffbLimitNm = numParam(params, "ffbLimitNm", 9);
+  const spokeSpring = Math.max(1000, numParam(params, "spokeSpring", 140000));
+  const hubMassKg = Math.max(0.05, numParam(params, "hubMassKg", 6.5));
+  const beamDamp = Math.max(0, numParam(params, "beamDamp", 320));
+  const kerbFreqHz = Math.max(0, numParam(params, "kerbFreqHz", 12));
+  const ffbLimitNm = Math.max(0.5, numParam(params, "ffbLimitNm", 9));
 
   const hubNode = state.nodes[IDX_HUB];
   if (hubNode !== undefined) {
@@ -528,8 +532,14 @@ function stepPhysicsSubstep(
   const nodeCount = state.nodes.length;
   const fx = state.scratchFx;
   const fy = state.scratchFy;
+  const fxDamp = state.scratchFxDamp;
+  const fyDamp = state.scratchFyDamp;
+  const sumC = state.scratchSumC;
   fx.fill(0);
   fy.fill(0);
+  fxDamp.fill(0);
+  fyDamp.fill(0);
+  sumC.fill(0);
 
   for (let i = 0; i < nodeCount; i += 1) {
     const node = state.nodes[i];
@@ -547,7 +557,7 @@ function stepPhysicsSubstep(
     fy[IDX_HUB] = (fy[IDX_HUB] ?? 0) + state.pointerForceY;
   }
 
-  // Spring-damper JBeam forces
+  // Spring-damper JBeam forces (elastic explicit + nodal semi-implicit dashpot accumulation)
   for (const beam of state.beams) {
     const na = state.nodes[beam.a];
     const nb = state.nodes[beam.b];
@@ -569,15 +579,25 @@ function stepPhysicsSubstep(
 
     const k = beamEffectiveStiffness(beam, spokeSpring);
     const c = beamEffectiveDamping(beam, beamDamp);
-    const axial = k * ext + c * relVel;
-    beam.axialForceN = axial;
+    const elasticAxial = k * ext;
+    const viscousAxial = c * relVel;
+    beam.axialForceN = elasticAxial + viscousAxial;
 
-    const fbx = axial * nx;
-    const fby = axial * ny;
+    const fbx = elasticAxial * nx;
+    const fby = elasticAxial * ny;
     fx[beam.a] = (fx[beam.a] ?? 0) + fbx;
     fy[beam.a] = (fy[beam.a] ?? 0) + fby;
     fx[beam.b] = (fx[beam.b] ?? 0) - fbx;
     fy[beam.b] = (fy[beam.b] ?? 0) - fby;
+
+    const fdx = viscousAxial * nx;
+    const fdy = viscousAxial * ny;
+    fxDamp[beam.a] = (fxDamp[beam.a] ?? 0) + fdx;
+    fyDamp[beam.a] = (fyDamp[beam.a] ?? 0) + fdy;
+    fxDamp[beam.b] = (fxDamp[beam.b] ?? 0) - fdx;
+    fyDamp[beam.b] = (fyDamp[beam.b] ?? 0) - fdy;
+    sumC[beam.a] = (sumC[beam.a] ?? 0) + c;
+    sumC[beam.b] = (sumC[beam.b] ?? 0) + c;
   }
 
   // Sawtooth kerb ground contact across bottom tire tread nodes
@@ -596,6 +616,12 @@ function stepPhysicsSubstep(
   const baseGroundY = -WHEEL_RADIUS_M + 0.009;
   const kGround = 320000;
   const cGround = 540;
+  const hubX = hubNode?.x ?? 0;
+  const hubY = hubNode?.y ?? 0;
+  const hubVx = hubNode?.vx ?? 0;
+  const hubVy = hubNode?.vy ?? 0;
+  const kAxleTorsion = 4500;
+  const cAxleTorsion = 85;
 
   for (let r = 0; r < RIM_STATIONS; r += 1) {
     const idx = IDX_RIM_FIRST + r;
@@ -603,6 +629,24 @@ function stepPhysicsSubstep(
     if (rimNode === undefined) {
       continue;
     }
+    // Torsional brake/spindle reaction keeps lateral scrub from free-spinning rim nodes into excursion clamp
+    const relX = rimNode.x - hubX;
+    const relY = rimNode.y - hubY;
+    const relR = Math.max(0.05, Math.hypot(relX, relY));
+    const tx = -relY / relR;
+    const ty = relX / relR;
+    const curTheta = Math.atan2(relY, relX);
+    const restTheta = Math.atan2(rimNode.restY, rimNode.restX);
+    const dTheta = Math.atan2(Math.sin(curTheta - restTheta), Math.cos(curTheta - restTheta));
+    const tangVel = (rimNode.vx - hubVx) * tx + (rimNode.vy - hubVy) * ty;
+    const tangSpring = -kAxleTorsion * WHEEL_RADIUS_M * dTheta;
+    const tangDamp = -cAxleTorsion * tangVel;
+    fx[idx] = (fx[idx] ?? 0) + tangSpring * tx;
+    fy[idx] = (fy[idx] ?? 0) + tangSpring * ty;
+    fxDamp[idx] = (fxDamp[idx] ?? 0) + tangDamp * tx;
+    fyDamp[idx] = (fyDamp[idx] ?? 0) + tangDamp * ty;
+    sumC[idx] = (sumC[idx] ?? 0) + cAxleTorsion;
+
     const spatialPhase = state.roadPhaseCycles + rimNode.x * 1.6;
     const kerbOffset = enableKerbExcitation
       ? sawtoothKerbHeightM(spatialPhase, strikeBoost)
@@ -627,8 +671,9 @@ function stepPhysicsSubstep(
       continue;
     }
     const invM = 1.0 / Math.max(0.05, node.mass);
-    let ax = (fx[i] ?? 0) * invM;
-    let ay = (fy[i] ?? 0) * invM;
+    const dampDenom = 1.0 + (sumC[i] ?? 0) * invM * DT_PHYS;
+    let ax = ((fx[i] ?? 0) + (fxDamp[i] ?? 0) / dampDenom) * invM;
+    let ay = ((fy[i] ?? 0) + (fyDamp[i] ?? 0) / dampDenom) * invM;
 
     // When nodal Gershgorin exceeds the 2.0 explicit Verlet bound, discrete-time
     // Nyquist overshoot amplifies alternating substeps (representing axial/ovalized mode blowup)
@@ -803,7 +848,10 @@ function createState(seed: number, params: DeckParams): JbeamFfbState {
     fftSpectrum: new Float64Array(FFT_HALF),
     scratchFx: new Float64Array(graph.nodes.length),
     scratchFy: new Float64Array(graph.nodes.length),
+    scratchFxDamp: new Float64Array(graph.nodes.length),
+    scratchFyDamp: new Float64Array(graph.nodes.length),
     scratchSumK: new Float64Array(graph.nodes.length),
+    scratchSumC: new Float64Array(graph.nodes.length),
     scratchFftRe: new Float64Array(FFT_SIZE),
     scratchFftIm: new Float64Array(FFT_SIZE),
     ringWriteIdx: 0,
@@ -1008,13 +1056,13 @@ function renderSuspensionLeftPanel(
 
   // Moving sawtooth FIA kerb profile
   const strikeBoost = state.kerbStrikeTimerSec > 0 ? state.kerbStrikeTimerSec / 0.42 : 0;
-  const baseGroundY = -WHEEL_RADIUS_M + 0.008;
+  const baseGroundY = -WHEEL_RADIUS_M + 0.009;
   ctx.beginPath();
   const samples = 110;
   for (let i = 0; i <= samples; i += 1) {
     const px = 14 + ((panelW - 28) * i) / samples;
     const xm = (px - originX) / pxPerMeter;
-    const phase = state.roadPhaseCycles + xm * 2.1;
+    const phase = state.roadPhaseCycles + xm * 1.6;
     const ym = baseGroundY + sawtoothKerbHeightM(phase, strikeBoost);
     const py = toPxY(ym);
     if (i === 0) {
@@ -1035,8 +1083,8 @@ function renderSuspensionLeftPanel(
     const x0 = 14 + ((panelW - 28) * s) / stripeCount;
     const x1 = 14 + ((panelW - 28) * (s + 1)) / stripeCount;
     const xmMid = ((x0 + x1) * 0.5 - originX) / pxPerMeter;
-    const kerbBlock = Math.floor((state.roadPhaseCycles + xmMid * 2.1) * 2.0);
-    const ym0 = baseGroundY + sawtoothKerbHeightM(state.roadPhaseCycles + ((x0 - originX) / pxPerMeter) * 2.1, strikeBoost);
+    const kerbBlock = Math.floor((state.roadPhaseCycles + xmMid * 1.6) * 2.0);
+    const ym0 = baseGroundY + sawtoothKerbHeightM(state.roadPhaseCycles + ((x0 - originX) / pxPerMeter) * 1.6, strikeBoost);
     ctx.fillStyle = (kerbBlock & 1) === 0 ? "rgba(226, 74, 74, 0.85)" : "rgba(231, 238, 248, 0.82)";
     ctx.fillRect(x0, toPxY(ym0), x1 - x0 - 1, 6);
   }
@@ -1303,7 +1351,11 @@ function renderOscilloscopeRightPanel(
     const mag = state.fftSpectrum[k] ?? 0;
     const normH = clamp(mag / peakSpec, 0, 1);
     const bh = normH * (fftH - 26);
-    const bx = waveX + (freq / maxFreqHz) * (waveW - barW);
+    const bx = clamp(
+      waveX + (freq / maxFreqHz) * waveW - barW * 0.5,
+      waveX + 1,
+      waveX + waveW - barW - 1,
+    );
     const by = fftY + fftH - 16 - bh;
 
     ctx.fillStyle = freq > RATTLE_CUTOFF_HZ ? "#f87272" : "#4da3ff";

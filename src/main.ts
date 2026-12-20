@@ -1,8 +1,45 @@
 import "./styles.css";
 import { decodePermalinkHash, encodePermalinkHash } from "./core/permalink.ts";
-import type { DeckId, DeckParams, SimulationDeck } from "./core/types.ts";
+import type { DeckControl, DeckId, DeckParams, SimulationDeck } from "./core/types.ts";
 import { probeWebGpuAndCompileShaders } from "./core/webgpu.ts";
 import { ALL_DECKS, getDeckById } from "./decks/index.ts";
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function sanitizeParamsForControls(
+  controls: readonly DeckControl[],
+  defaults: DeckParams,
+  raw: DeckParams,
+): DeckParams {
+  const sanitized: DeckParams = { ...defaults, ...raw };
+  for (const ctrl of controls) {
+    const val = sanitized[ctrl.key];
+    if (ctrl.kind === "slider") {
+      const fallback =
+        typeof defaults[ctrl.key] === "number" ? (defaults[ctrl.key] as number) : ctrl.min;
+      const num = typeof val === "number" && Number.isFinite(val) ? val : fallback;
+      sanitized[ctrl.key] = Math.min(ctrl.max, Math.max(ctrl.min, num));
+    } else if (ctrl.kind === "select") {
+      const valid = typeof val === "string" && ctrl.options.some((opt) => opt.value === val);
+      if (!valid) {
+        const fallback =
+          typeof defaults[ctrl.key] === "string"
+            ? (defaults[ctrl.key] as string)
+            : (ctrl.options[0]?.value ?? "");
+        sanitized[ctrl.key] = fallback;
+      }
+    } else {
+      sanitized[ctrl.key] = Boolean(val);
+    }
+  }
+  return sanitized;
+}
 
 export interface StudioController {
   dispose(): void;
@@ -74,7 +111,11 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
 
   let activeDeck: SimulationDeck = getDeckById(initial.deckId);
   let activeSeed: number = initial.seed;
-  let activeParams: DeckParams = { ...initial.params };
+  let activeParams: DeckParams = sanitizeParamsForControls(
+    activeDeck.controls,
+    activeDeck.defaultParams(),
+    initial.params,
+  );
   let activeState: unknown = activeDeck.createState(activeSeed, activeParams);
   let isRunning = true;
   let stepCount = 0;
@@ -289,8 +330,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       .map(
         (m) => `
         <div class="metric-card status-${m.status}">
-          <div class="metric-label">${m.label}</div>
-          <div class="metric-value">${m.value}</div>
+          <div class="metric-label">${escapeHtml(m.label)}</div>
+          <div class="metric-value">${escapeHtml(m.value)}</div>
         </div>
       `,
       )
@@ -410,7 +451,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     reposEl.innerHTML = activeDeck.unifiedRepos
       .map(
         (r) =>
-          `<a class="repo-pill" href="${repoUrl(r)}" target="_blank" rel="noopener noreferrer">${r}</a>`,
+          `<a class="repo-pill" href="${escapeHtml(repoUrl(r))}" target="_blank" rel="noopener noreferrer">${escapeHtml(r)}</a>`,
       )
       .join("");
 
@@ -466,6 +507,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   };
 
   const switchDeck = (id: DeckId): void => {
+    isPointerDown = false;
     activeDeck = getDeckById(id);
     activeParams = { ...activeDeck.defaultParams() };
     activeState = activeDeck.createState(activeSeed, activeParams);
@@ -500,6 +542,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   };
 
   const triggerReset = (): void => {
+    isPointerDown = false;
     activeState = activeDeck.createState(activeSeed, activeParams);
     stepCount = 0;
     stepBadge.textContent = "Step 0";
@@ -555,7 +598,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   exportBtn.addEventListener("click", () => {
     const snapshot = {
       name: "PhysDeck",
-      version: "1.0.2",
+      version: "1.0.3",
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,
@@ -622,17 +665,27 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   canvas.addEventListener("pointerdown", (ev) => {
     isPointerDown = true;
     if (typeof canvas.setPointerCapture === "function") {
-      canvas.setPointerCapture(ev.pointerId);
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore synthetic or cancelled pointer capture errors.
+      }
     }
     dispatchPointer(ev, true);
   });
   canvas.addEventListener("pointermove", (ev) => {
     dispatchPointer(ev, isPointerDown);
   });
-  canvas.addEventListener("pointerup", (ev) => {
+  const endPointerInteraction = (ev: PointerEvent): void => {
+    if (!isPointerDown) {
+      return;
+    }
     isPointerDown = false;
     dispatchPointer(ev, false);
-  });
+  };
+  canvas.addEventListener("pointerup", endPointerInteraction);
+  canvas.addEventListener("pointercancel", endPointerInteraction);
+  canvas.addEventListener("lostpointercapture", endPointerInteraction);
 
   const onKeyDown = (ev: KeyboardEvent): void => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) {

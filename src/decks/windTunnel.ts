@@ -132,8 +132,23 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (sx < 0) {
       pop[q] = feq(q, 1.0, params.inflow_u, 0.0);
     } else if (sx >= i32(params.width)) {
-      let prev = macro_field[idx(params.width - 2u, gid.y)];
-      pop[q] = feq(q, 1.0, max(0.0, prev.y), prev.z);
+      let nc = idx(max(params.width, 2u) - 2u, gid.y);
+      var n_rho: f32 = 0.0;
+      var n_mx: f32 = 0.0;
+      var n_my: f32 = 0.0;
+      for (var nq: u32 = 0u; nq < 9u; nq = nq + 1u) {
+        let fv = f_in[nc * 9u + nq];
+        n_rho = n_rho + fv;
+        n_mx = n_mx + f32(CX[nq]) * fv;
+        n_my = n_my + f32(CY[nq]) * fv;
+      }
+      let inv_n_rho = 1.0 / max(n_rho, 0.25);
+      pop[q] = feq(
+        q,
+        1.0,
+        clamp(n_mx * inv_n_rho, 0.0, 0.25),
+        clamp(n_my * inv_n_rho, -0.15, 0.15)
+      );
     } else {
       let sc = idx(u32(sx), u32(sy));
       if (solid_mask[sc] == 1u) {
@@ -439,7 +454,7 @@ function stepLatticeD2Q9(lat: LbmLattice, u0Raw: number, nuRaw: number): void {
         continue;
       }
       const base = c * Q;
-      fNext[base] = f[base] ?? 0;
+      fNext[base] = (fNext[base] ?? 0) + (f[base] ?? 0);
 
       for (let q = 1; q < Q; q += 1) {
         const val = f[base + q] ?? 0;
@@ -458,9 +473,12 @@ function stepLatticeD2Q9(lat: LbmLattice, u0Raw: number, nuRaw: number): void {
           const targetCell = y * width + nx;
           if ((solid[targetCell] ?? 0) === 1) {
             const oppQ = OPP[q] ?? q;
-            fNext[base + oppQ] = val;
+            fNext[base + oppQ] = (fNext[base + oppQ] ?? 0) + val;
+            forceX += 2.0 * cx * val;
+            forceY += 2.0 * cy * val;
           } else {
-            fNext[targetCell * Q + reflQ] = val;
+            const dstIdx = targetCell * Q + reflQ;
+            fNext[dstIdx] = (fNext[dstIdx] ?? 0) + val;
           }
           continue;
         }
@@ -468,11 +486,12 @@ function stepLatticeD2Q9(lat: LbmLattice, u0Raw: number, nuRaw: number): void {
         const nCell = ny * width + nx;
         if ((solid[nCell] ?? 0) === 1) {
           const oppQ = OPP[q] ?? q;
-          fNext[base + oppQ] = val;
+          fNext[base + oppQ] = (fNext[base + oppQ] ?? 0) + val;
           forceX += 2.0 * cx * val;
           forceY += 2.0 * cy * val;
         } else {
-          fNext[nCell * Q + q] = val;
+          const dstIdx = nCell * Q + q;
+          fNext[dstIdx] = (fNext[dstIdx] ?? 0) + val;
         }
       }
     }
@@ -938,6 +957,7 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
       const pair = benchmarks[candidate];
       for (let k = 0; k < 12; k += 1) {
         stepLatticeD2Q9(pair.fine, u0, nu);
+        stepLatticeD2Q9(pair.fine, u0, nu);
         stepLatticeD2Q9(pair.coarse, u0, coarseNu);
       }
     }
@@ -1008,6 +1028,7 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
       state.benchmarkCursor = (state.benchmarkCursor + 1) % CANDIDATE_SHAPES.length;
       const pair = state.benchmarks[candidate];
       stepLatticeD2Q9(pair.fine, u0, nu);
+      stepLatticeD2Q9(pair.fine, u0, nu);
       stepLatticeD2Q9(pair.coarse, u0, coarseNu);
     }
   },
@@ -1021,12 +1042,19 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
       return;
     }
     if (actionId === "reset-flow") {
+      const nu = numParam(params, "viscosity", 0.03);
+      const coarseNu = Math.max(0.006, 0.5 * nu);
       initializeLatticeEquilibrium(state.fine, u0, state.seed);
       initializeLatticeEquilibrium(state.coarse, u0, state.seed ^ 0x9e3779b9);
       for (const candidate of CANDIDATE_SHAPES) {
         const pair = state.benchmarks[candidate];
         initializeLatticeEquilibrium(pair.fine, u0, state.seed + 17);
         initializeLatticeEquilibrium(pair.coarse, u0, state.seed + 29);
+        for (let k = 0; k < 12; k += 1) {
+          stepLatticeD2Q9(pair.fine, u0, nu);
+          stepLatticeD2Q9(pair.fine, u0, nu);
+          stepLatticeD2Q9(pair.coarse, u0, coarseNu);
+        }
       }
     }
   },
@@ -1300,8 +1328,8 @@ export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
 
   getMetrics(state: WindTunnelState, params: DeckParams): readonly DeckMetric[] {
     ensureShapeSynced(state, params);
-    const u0 = numParam(params, "inflowSpeed", 0.09);
-    const nu = Math.max(0.005, numParam(params, "viscosity", 0.03));
+    const u0 = clamp(numParam(params, "inflowSpeed", 0.09), 0.03, 0.16);
+    const nu = clamp(numParam(params, "viscosity", 0.03), 0.006, 0.12);
     const reynolds = (u0 * FINE_REF_DIAM) / nu;
 
     const fineCd = state.fine.dragCd;

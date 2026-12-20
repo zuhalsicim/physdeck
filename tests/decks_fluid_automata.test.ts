@@ -106,6 +106,37 @@ describe("Deck 1: windTunnelDeck (D2Q9 BGK Lattice-Boltzmann)", () => {
     );
     expect(windTunnelDeck.wgslComputeSource).toContain("@compute");
   });
+
+  it("scales reference diameter 2:1 across 120x64 vs 60x32 and stays NaN-free under full interior wall blockage and extreme u0/nu", () => {
+    const extremeParams = {
+      ...windTunnelDeck.defaultParams(),
+      inflowSpeed: 0.16,
+      viscosity: 0.006,
+    };
+    const state = windTunnelDeck.createState(777, extremeParams);
+    expect(state.fine.refDiam).toBeCloseTo(2.0 * state.coarse.refDiam, 12);
+
+    // Paint a vertical wall across the entire paintable channel height at x = 50%
+    for (let k = 0; k <= 32; k += 1) {
+      const ny = k / 32;
+      windTunnelDeck.handlePointer?.(state, 0.5, ny, true, extremeParams);
+    }
+    windTunnelDeck.handlePointer?.(state, 0.5, 1.0, false, extremeParams);
+
+    windTunnelDeck.step(state, extremeParams, 20);
+    for (let i = 0; i < FINE_WIDTH * FINE_HEIGHT; i += 1) {
+      expect(Number.isFinite(state.fine.rho[i] ?? Number.NaN)).toBe(true);
+      expect(Number.isFinite(state.fine.ux[i] ?? Number.NaN)).toBe(true);
+      expect(Number.isFinite(state.fine.uy[i] ?? Number.NaN)).toBe(true);
+    }
+    expect(Number.isFinite(state.fine.dragCd)).toBe(true);
+    expect(Number.isFinite(state.coarse.dragCd)).toBe(true);
+
+    // reset-flow re-warms benchmark shapes immediately so dragCd is strictly positive
+    windTunnelDeck.applyAction?.(state, "reset-flow", extremeParams);
+    expect(state.benchmarks.cylinder.fine.dragCd).toBeGreaterThan(0);
+    expect(state.benchmarks.cylinder.coarse.dragCd).toBeGreaterThan(0);
+  });
 });
 
 describe("Deck 2: automataGasDeck (HPP Reversible Lattice Gas & Bit-Parallel Rule 30)", () => {
@@ -169,6 +200,50 @@ describe("Deck 2: automataGasDeck (HPP Reversible Lattice Gas & Bit-Parallel Rul
     expect(automataGasDeck.isAutoPaused?.(state)).toBe(false);
     automataGasDeck.step(state, params, 3);
     expect(state.hppSignedStep).toBe(3);
+  });
+
+  it("preserves 0-bit Hamming reversibility after t=0 pointer painting and handles reverse-at-origin and double-reverse safely", () => {
+    const params = automataGasDeck.defaultParams();
+    const state = automataGasDeck.createState(31415, params);
+
+    // Clicking reverse-time while already at t = 0 must keep forward arrow instead of plunging into negative time
+    automataGasDeck.applyAction?.(state, "reverse-time", params);
+    expect(state.hppTimeReversed).toBe(false);
+    expect(state.hppSignedStep).toBe(0);
+
+    // Paint custom high-density cells mid-grid at t = 0, then verify exact bijection forward & backward
+    for (const [nx, ny] of [
+      [0.2, 0.3],
+      [0.75, 0.6],
+      [0.5, 0.15],
+    ] as const) {
+      automataGasDeck.handlePointer?.(state, nx, ny, true, params);
+    }
+    const paintedOriginSnapshot = new Uint8Array(state.hppGrid);
+
+    automataGasDeck.step(state, params, 18);
+    expect(state.hppSignedStep).toBe(18);
+    expect(computeHppBitHammingDistance(state.hppGrid, paintedOriginSnapshot)).toBeGreaterThan(200);
+
+    // Double reverse: forward -> reverse (step 6 back to t=12) -> forward (step 8 up to t=20)
+    automataGasDeck.applyAction?.(state, "reverse-time", params);
+    expect(state.hppTimeReversed).toBe(true);
+    automataGasDeck.step(state, params, 6);
+    expect(state.hppSignedStep).toBe(12);
+
+    automataGasDeck.applyAction?.(state, "reverse-time", params);
+    expect(state.hppTimeReversed).toBe(false);
+    expect(state.hppStopAtOriginArmed).toBe(false);
+    automataGasDeck.step(state, params, 8);
+    expect(state.hppSignedStep).toBe(20);
+
+    // Now reverse all 20 steps back to t = 0 and verify exact 0-bit restoration of painted origin
+    automataGasDeck.applyAction?.(state, "reverse-time", params);
+    automataGasDeck.step(state, params, 25);
+    expect(state.hppSignedStep).toBe(0);
+    expect(state.pausedAtOrigin).toBe(true);
+    expect(computeHppBitHammingDistance(state.hppGrid, paintedOriginSnapshot)).toBe(0);
+    expect(computeHppBitHammingDistance(state.hppGrid, state.initialHppGrid)).toBe(0);
   });
 
   it("matches textbook single-cell Rule 30 truth table across 32-bit word boundaries", () => {

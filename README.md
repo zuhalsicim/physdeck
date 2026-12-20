@@ -33,7 +33,7 @@ The production bundle uses relative asset paths (`./assets/...`), so the same `d
 
 ### Serve a release bundle offline
 
-Download `physdeck-v1.0.1-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases), extract it, and run any static HTTP server inside the extracted folder:
+Download `physdeck-v1.0.3-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases), extract it, and run any static HTTP server inside the extracted folder:
 
 ```bash
 python3 -m http.server 8080

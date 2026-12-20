@@ -108,36 +108,64 @@ fn audit_vram_pages(@builtin(global_invocation_id) gid : vec3<u32>) {
 
   let pageStart = pageIdx * 4096u;
   let pageEnd = pageStart + 4096u;
-  let granStart = (pageStart / audit.granularityBytes) * audit.granularityBytes;
-  let granEnd = granStart + audit.granularityBytes;
+  let safeGran = max(audit.granularityBytes, 256u);
 
   var linearHits4k : u32 = 0u;
   var optimalHits4k : u32 = 0u;
-  var granLinear : u32 = 0u;
-  var granOptimal : u32 = 0u;
+  var subLinMask : u32 = 0u;
+  var subOptMask : u32 = 0u;
 
-  for (var i : u32 = 0u; i < audit.allocCount; i = i + 1u) {
-    let a = allocs[i];
-    let aEnd = a.offset + a.size;
-    if (a.offset < pageEnd && aEnd > pageStart) {
-      if (a.kind == 0u) {
-        linearHits4k = linearHits4k + 1u;
-      } else {
-        optimalHits4k = optimalHits4k + 1u;
+  if (safeGran >= 4096u) {
+    let granStart = (pageStart / safeGran) * safeGran;
+    let granEnd = granStart + safeGran;
+    for (var i : u32 = 0u; i < audit.allocCount; i = i + 1u) {
+      let a = allocs[i];
+      let aEnd = a.offset + a.size;
+      if (a.offset < pageEnd && aEnd > pageStart) {
+        if (a.kind == 0u) {
+          linearHits4k = linearHits4k + 1u;
+        } else {
+          optimalHits4k = optimalHits4k + 1u;
+        }
+      }
+      if (a.offset < granEnd && aEnd > granStart) {
+        if (a.kind == 0u) {
+          subLinMask = 1u;
+        } else {
+          subOptMask = 1u;
+        }
       }
     }
-    if (a.offset < granEnd && aEnd > granStart) {
-      if (a.kind == 0u) {
-        granLinear = 1u;
-      } else {
-        granOptimal = 1u;
+  } else {
+    let subPages = min(16u, 4096u / safeGran);
+    for (var i : u32 = 0u; i < audit.allocCount; i = i + 1u) {
+      let a = allocs[i];
+      let aEnd = a.offset + a.size;
+      if (a.offset < pageEnd && aEnd > pageStart) {
+        if (a.kind == 0u) {
+          linearHits4k = linearHits4k + 1u;
+        } else {
+          optimalHits4k = optimalHits4k + 1u;
+        }
+        for (var s : u32 = 0u; s < subPages; s = s + 1u) {
+          let sStart = pageStart + s * safeGran;
+          let sEnd = sStart + safeGran;
+          if (a.offset < sEnd && aEnd > sStart) {
+            let bit = 1u << s;
+            if (a.kind == 0u) {
+              subLinMask = subLinMask | bit;
+            } else {
+              subOptMask = subOptMask | bit;
+            }
+          }
+        }
       }
     }
   }
 
   var stateCode : u32 = 0u;
   let totalHits = linearHits4k + optimalHits4k;
-  if (granLinear > 0u && granOptimal > 0u && totalHits > 0u) {
+  if ((subLinMask & subOptMask) > 0u && totalHits > 0u) {
     stateCode = 4u;
   } else if (totalHits > 1u) {
     stateCode = 3u;

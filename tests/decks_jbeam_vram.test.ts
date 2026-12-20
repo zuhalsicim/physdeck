@@ -158,6 +158,59 @@ describe("Deck 3: jbeamFfbDeck (2000 Hz JBeam & Sim-Racing FFB)", () => {
     jbeamFfbDeck.applyAction?.(state, "pluck-hub", params);
     expect(Number.isFinite(state.latestFfbNm)).toBe(true);
   });
+
+  it("remains damping-stable without excursion clamping at maximum beamDamp=1800 and low hubMassKg=1.5, and places 48 Hz kerb peak near 48 Hz", () => {
+    const highDampParams = {
+      ...jbeamFfbDeck.defaultParams(),
+      spokeSpring: 80000,
+      hubMassKg: 1.5,
+      beamDamp: 1800,
+      kerbFreqHz: 14,
+    };
+    const dampState = jbeamFfbDeck.createState(515, highDampParams);
+    expect(dampState.nodalGershgorinMax).toBeLessThan(2.0);
+    jbeamFfbDeck.step(dampState, highDampParams, 24);
+    expect(dampState.clampTriggered).toBe(false);
+    for (const node of dampState.nodes) {
+      expect(Number.isFinite(node.vx)).toBe(true);
+      expect(Math.hypot(node.vx, node.vy)).toBeLessThan(15.0);
+    }
+
+    // Verify 48 Hz kerb excitation produces dominant >35 Hz FFT bin near 48 Hz (or 96 Hz sawtooth harmonic)
+    const rattleParams = {
+      ...jbeamFfbDeck.defaultParams(),
+      kerbFreqHz: 48,
+      ffbLimitNm: 15,
+    };
+    const rattleState = jbeamFfbDeck.createState(616, rattleParams);
+    jbeamFfbDeck.step(rattleState, rattleParams, 24);
+    const binHz = 500 / 256;
+    let maxBin = 1;
+    let maxMag = -1;
+    for (let k = 18; k < 64; k += 1) {
+      const mag = rattleState.fftSpectrum[k] ?? 0;
+      if (mag > maxMag) {
+        maxMag = mag;
+        maxBin = k;
+      }
+    }
+    const peakHz = maxBin * binHz;
+    const nearFundamentalOr2nd =
+      Math.abs(peakHz - 48) <= 4.0 || Math.abs(peakHz - 96) <= 4.0;
+    expect(nearFundamentalOr2nd).toBe(true);
+
+    // Defensive negative permalink parameter resilience (zero NaNs)
+    const hostileParams = {
+      spokeSpring: -50000,
+      hubMassKg: -2,
+      beamDamp: -100,
+      kerbFreqHz: -10,
+      ffbLimitNm: -4,
+    };
+    const hostileReport = computeJbeamStability(dampState, hostileParams);
+    expect(Number.isFinite(hostileReport.nodalGershgorinMax)).toBe(true);
+    expect(Number.isFinite(hostileReport.pairwiseOmegaDtMax)).toBe(true);
+  });
 });
 
 describe("Deck 4: vramSuballocDeck (Vulkan VRAM Sub-Allocator & 4 KB Page Heatmap)", () => {
@@ -258,6 +311,61 @@ describe("Deck 4: vramSuballocDeck (Vulkan VRAM Sub-Allocator & 4 KB Page Heatma
     vramSuballocDeck.step(toggleState, toggleParams, 2);
     expect(toggleState.granularityHazardPages).toBe(0);
     expect(toggleState.overlapCount).toBe(0);
+  });
+
+  it("accurately audits 1024 B sub-page separation and highlights 65536 B cross-cell hazards on the 4 KB heatmap", () => {
+    // 1. 1024 B granularity: 16,384 granularity pages fit in scratchGranMasks
+    const gran1kParams = {
+      ...vramSuballocDeck.defaultParams(),
+      granularityGuard: true,
+      pageGranularityBytes: "1024",
+      autoChurn: false,
+    };
+    const state1k = vramSuballocDeck.createState(1024, gran1kParams);
+    vramSuballocDeck.applyAction?.(state1k, "drain-all", gran1kParams);
+
+    // Place Linear in [0, 1024) and Optimal in [1024, 2048): share 4 KB page 0 safely across separate 1 KB sub-pages
+    const a1 = allocateVramBlock(state1k, "linear", 1024, true, 1024);
+    const a2 = allocateVramBlock(state1k, "optimal", 1024, true, 1024);
+    expect(a1?.offset).toBe(0);
+    expect(a2?.offset).toBe(1024);
+    const safe1kAudit = auditVramArena(state1k, gran1kParams);
+    expect(safe1kAudit.granularityHazardPages).toBe(0);
+    expect(safe1kAudit.hazardCells4k).toBe(0);
+
+    // Unguarded 512 B Linear + 512 B Optimal inside 1 KB sub-page #2 [2048, 3072) of 4 KB cell 0 triggers hazard
+    const a3 = allocateVramBlock(state1k, "linear", 512, false, 1024);
+    const a4 = allocateVramBlock(state1k, "optimal", 512, false, 1024);
+    expect(a3?.offset).toBe(2048);
+    expect(a4?.offset).toBe(2560);
+    const hazard1kAudit = auditVramArena(state1k, gran1kParams);
+    expect(hazard1kAudit.granularityHazardPages).toBe(1);
+    expect(hazard1kAudit.hazardCells4k).toBe(1);
+    expect(state1k.pageHeatmap[0]).toBe(PAGE_HAZARD_CONFLICT);
+
+    // 2. 65536 B (64 KB) granularity: Linear at [0, 4096) and Optimal at [8192, 12288) (separated by free 4 KB page 1)
+    // share 64 KB granularity window 0, so BOTH occupied 4 KB heatmap cells (0 and 2) light up red
+    const gran64kParams = {
+      ...vramSuballocDeck.defaultParams(),
+      granularityGuard: false,
+      pageGranularityBytes: "65536",
+      autoChurn: false,
+    };
+    const state64k = vramSuballocDeck.createState(65536, gran64kParams);
+    vramSuballocDeck.applyAction?.(state64k, "drain-all", gran64kParams);
+
+    allocateVramBlock(state64k, "linear", 4096, false, 65536);
+    const spacer = allocateVramBlock(state64k, "linear", 4096, false, 65536);
+    allocateVramBlock(state64k, "optimal", 4096, false, 65536);
+    expect(spacer?.offset).toBe(4096);
+    freeVramBlockAtIndex(state64k, 1);
+
+    const hazard64kAudit = auditVramArena(state64k, gran64kParams);
+    expect(hazard64kAudit.granularityHazardPages).toBe(1);
+    expect(hazard64kAudit.hazardCells4k).toBe(2);
+    expect(state64k.pageHeatmap[0]).toBe(PAGE_HAZARD_CONFLICT);
+    expect(state64k.pageHeatmap[1]).toBe(0);
+    expect(state64k.pageHeatmap[2]).toBe(PAGE_HAZARD_CONFLICT);
   });
 
   it("supports live hover inspection (isPressed=false) on both 16 MB strip and 64x64 heatmap without mutating allocations", () => {
