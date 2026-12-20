@@ -1,6 +1,6 @@
 {
   "name": "physdeck",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Real-time interactive WebGPU and deterministic CPU simulation studio unifying 12 scientific computing, fluid dynamics, soft-body physics, VRAM sub-allocation, wave optics, and IEEE-754 precision repositories.",
   "type": "module",

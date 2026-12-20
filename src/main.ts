@@ -488,7 +488,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   exportBtn.addEventListener("click", () => {
     const snapshot = {
       studio: "PhysDeck",
-      version: "0.2.0",
+      version: "1.0.0",
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,

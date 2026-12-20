@@ -160,7 +160,7 @@ describe("DeterministicRng and Permalink encoding", () => {
       const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
       exportBtn?.click();
       await Promise.resolve();
-      expect(copiedClipboard).toContain('"version": "0.2.0"');
+      expect(copiedClipboard).toContain('"version": "1.0.0"');
       expect(topbarToast?.textContent).toBe("JSON telemetry downloaded & copied");
     } finally {
       controller.dispose();
