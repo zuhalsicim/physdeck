@@ -8,6 +8,11 @@ export interface StudioController {
   dispose(): void;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  readonly userChoice?: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 function repoUrl(repoLabel: string): string {
   if (repoLabel.startsWith("Scientia-finita/")) {
     return `https://github.com/${repoLabel}`;
@@ -90,7 +95,10 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
             <span class="nav-sep" aria-hidden="true">&middot;</span>
             <a href="https://huggingface.co/spaces/ZuhalSicim/physdeck" target="_blank" rel="noopener noreferrer">Hugging Face Space</a>
           </nav>
-          <button id="theme-btn" class="btn btn-quiet" type="button" aria-label="Toggle color theme">Dark theme</button>
+          <div class="topbar-controls">
+            <button id="install-btn" class="btn btn-quiet" type="button" hidden>Install offline app</button>
+            <button id="theme-btn" class="btn btn-quiet" type="button" aria-label="Toggle color theme">Dark theme</button>
+          </div>
         </div>
         <div class="topbar-main">
           <div class="brand-group">
@@ -174,6 +182,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     </div>
   `;
 
+  const installBtn = root.querySelector<HTMLButtonElement>("#install-btn");
   const themeBtn = root.querySelector<HTMLButtonElement>("#theme-btn");
   const gpuBadge = root.querySelector<HTMLElement>("#gpu-badge");
   const fpsBadge = root.querySelector<HTMLElement>("#fps-badge");
@@ -201,6 +210,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   const toastEl = root.querySelector<HTMLElement>("#toast-msg");
 
   if (
+    !installBtn ||
     !themeBtn ||
     !gpuBadge ||
     !fpsBadge ||
@@ -545,7 +555,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   exportBtn.addEventListener("click", () => {
     const snapshot = {
       name: "PhysDeck",
-      version: "1.0.1",
+      version: "1.0.2",
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,
@@ -670,6 +680,35 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     }
   };
 
+  let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+  const onBeforeInstallPrompt = (ev: Event): void => {
+    ev.preventDefault();
+    deferredInstallPrompt = ev as BeforeInstallPromptEvent;
+    installBtn.hidden = false;
+  };
+  const onAppInstalled = (): void => {
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+    showToast("Offline app installed");
+  };
+  installBtn.addEventListener("click", () => {
+    const promptEvent = deferredInstallPrompt;
+    if (!promptEvent) {
+      return;
+    }
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+    void promptEvent.prompt();
+  });
+  window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+  window.addEventListener("appinstalled", onAppInstalled);
+
+  const isJsdomRuntime =
+    typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("jsdom");
+  if (!isJsdomRuntime && "serviceWorker" in navigator && window.self === window.top) {
+    void navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => undefined);
+  }
+
   window.addEventListener("keydown", onKeyDown);
 
   void probeWebGpuAndCompileShaders(ALL_DECKS.map((d) => d.wgslComputeSource)).then(
@@ -731,6 +770,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       disposed = true;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
     },
   };
 }

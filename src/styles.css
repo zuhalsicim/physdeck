@@ -158,6 +158,17 @@ a:hover {
   user-select: none;
 }
 
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn[hidden],
+[hidden] {
+  display: none;
+}
+
 .topbar-main {
   display: flex;
   flex-wrap: wrap;
@@ -410,6 +421,9 @@ a:hover {
   background: #10131a;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .metrics-grid {
@@ -715,8 +729,12 @@ a:hover {
 
 @media (max-width: 640px) {
   .topbar {
-    padding: 8px 12px;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
     gap: 6px;
+  }
+
+  .btn {
+    min-height: 36px;
   }
 
   .brand-lede {
@@ -751,7 +769,7 @@ a:hover {
   }
 
   .workspace {
-    padding: 8px 12px 18px;
+    padding: 8px 12px max(22px, env(safe-area-inset-bottom));
     gap: 10px;
   }
 

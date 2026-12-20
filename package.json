@@ -1,6 +1,6 @@
 {
   "name": "physdeck",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Six real-time browser simulations pairing WebGPU WGSL compute kernels with deterministic CPU execution across fluid dynamics, reversible lattice gas, 2000 Hz soft-body physics, GPU memory sub-allocation, inverse problems, and IEEE-754 float32 rounding.",
   "type": "module",

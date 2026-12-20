@@ -177,11 +177,24 @@ describe("DeterministicRng and Permalink encoding", () => {
       expect(document.documentElement.dataset.theme).toBe("light");
       expect(window.localStorage.getItem("theme")).toBe("light");
 
+      // Offline PWA install button stays hidden by default until beforeinstallprompt fires
+      const installBtn = root.querySelector<HTMLButtonElement>("#install-btn");
+      expect(installBtn?.hidden).toBe(true);
+      const promptSpy = vi.fn(() => Promise.resolve());
+      const installEv = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: promptSpy,
+      });
+      window.dispatchEvent(installEv);
+      expect(installBtn?.hidden).toBe(false);
+      installBtn?.click();
+      expect(promptSpy).toHaveBeenCalledTimes(1);
+      expect(installBtn?.hidden).toBe(true);
+
       // Export JSON copies telemetry snapshot to clipboard and shows topbar toast
       const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
       exportBtn?.click();
       await Promise.resolve();
-      expect(copiedClipboard).toContain('"version": "1.0.1"');
+      expect(copiedClipboard).toContain('"version": "1.0.2"');
       expect(topbarToast?.textContent).toBe("JSON telemetry downloaded & copied");
     } finally {
       controller.dispose();
