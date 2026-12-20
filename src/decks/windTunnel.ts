@@ -806,15 +806,15 @@ const CONTROLS: readonly DeckControl[] = [
 export const windTunnelDeck: SimulationDeck<WindTunnelState> = {
   id: "wind-tunnel",
   shortLabel: "1. Wind Tunnel (LBM)",
-  title: "2D Lattice-Boltzmann Aerodynamic Wind Tunnel",
+  title: "2D Lattice-Boltzmann Wind Tunnel",
   domain: "Computational Fluid Dynamics",
   summary:
-    "Regularized D2Q9 BGK lattice-Boltzmann wind tunnel comparing momentum-exchange drag across a 120x64 fine lattice and a 60x32 staircase-discretized coarse lattice to measure sub-cell shape-ranking sensitivity.",
+    "Runs a regularized D2Q9 lattice-Boltzmann fluid solver on a 120x64 fine grid alongside a 60x32 staircase-discretized coarse grid, measuring how grid resolution changes momentum-exchange drag rankings across obstacle shapes.",
   quickGuide: {
     howToPlay:
-      "Drag across the wind tunnel to draw solid walls (or toggle erase mode), switch between Cylinder, Airfoil, and Wedge, and try Karman Vortex Street.",
+      "Drag across the tunnel to paint solid walls (or toggle erase mode in the sidebar), switch between the cylinder, airfoil, and wedge shapes, or load the Karman Vortex Street preset.",
     whatToWatch:
-      "Blue and amber swirls show opposite fluid spin. Watch Fine vs Coarse Drag Ordering: halving grid resolution turns smooth curves into jagged steps that can shift shape drag rankings.",
+      "Blue and amber eddies show opposite fluid vorticity. Compare Fine Drag Ordering against Coarse Staircase Ordering below: halving the grid resolution turns smooth curved boundaries into staircase steps that can shift which shape has lower drag.",
   },
   unifiedRepos: ["tunnel-taught"],
   invariantFormula:

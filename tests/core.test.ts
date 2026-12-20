@@ -49,6 +49,8 @@ function installMockCanvas2d(): () => void {
 describe("DeterministicRng and Permalink encoding", () => {
   afterEach(() => {
     window.location.hash = "";
+    delete document.documentElement.dataset.theme;
+    window.localStorage.removeItem("theme");
     vi.restoreAllMocks();
   });
 
@@ -156,11 +158,30 @@ describe("DeterministicRng and Permalink encoding", () => {
       seedInput?.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
       expect(stepBadge?.textContent).toBe("Step 0");
 
+      // External links open in a new tab safely inside iframe hosts such as Hugging Face Spaces
+      const externalLinks = root.querySelectorAll<HTMLAnchorElement>('a[href^="https://"]');
+      expect(externalLinks.length).toBeGreaterThanOrEqual(4);
+      for (const link of externalLinks) {
+        expect(link.target).toBe("_blank");
+        expect(link.rel).toBe("noopener noreferrer");
+      }
+
+      // Theme toggle persists choice in localStorage("theme") and updates root data-theme
+      const themeBtn = root.querySelector<HTMLButtonElement>("#theme-btn");
+      expect(themeBtn?.textContent).toBe("Dark theme");
+      themeBtn?.click();
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(window.localStorage.getItem("theme")).toBe("dark");
+      expect(themeBtn?.textContent).toBe("Light theme");
+      themeBtn?.click();
+      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(window.localStorage.getItem("theme")).toBe("light");
+
       // Export JSON copies telemetry snapshot to clipboard and shows topbar toast
       const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
       exportBtn?.click();
       await Promise.resolve();
-      expect(copiedClipboard).toContain('"version": "1.0.0"');
+      expect(copiedClipboard).toContain('"version": "1.0.1"');
       expect(topbarToast?.textContent).toBe("JSON telemetry downloaded & copied");
     } finally {
       controller.dispose();

@@ -1405,15 +1405,15 @@ function getMetrics(state: JbeamFfbState, params: DeckParams): readonly DeckMetr
 export const jbeamFfbDeck: SimulationDeck<JbeamFfbState> = {
   id: "jbeam-ffb",
   shortLabel: "3. 2000 Hz JBeam & FFB",
-  title: "2000 Hz Soft-Body JBeam Suspension & Sim-Racing FFB Oscilloscope",
+  title: "2000 Hz Soft-Body JBeam Suspension & FFB Oscilloscope",
   domain: "Real-Time Vehicle Physics",
   summary:
-    "Integrates a 26-node double-wishbone and 36-spoke wheel-hub JBeam network at 2000 Hz (dt = 0.5 ms), contrasting pairwise natural frequencies against the nodal Gershgorin Verlet bound while analyzing 500 Hz steering-rack FFB clipping and >35 Hz rattle.",
+    "Steps a linearized 26-node double-wishbone suspension and 36-spoke wheel hub at 2000 Hz (dt = 0.5 ms), comparing single-beam natural frequencies against the nodal Gershgorin Verlet stability bound while plotting 500 Hz steering-rack torque clipping and >35 Hz rattle.",
   quickGuide: {
     howToPlay:
-      "Drag the green wheel hub on the left panel to push the suspension, click Strike Sawtooth Kerb or Pluck Wheel Hub Impulse, or load the Nodal Gershgorin Hub Breach preset.",
+      "Drag the green wheel hub on the left to push the suspension, trigger a sawtooth kerb strike or hub impulse, or load the Nodal Gershgorin Hub Breach preset.",
     whatToWatch:
-      "Each single spoke stays safe (Pairwise < 2.0), yet 36 stiff spokes pulling on one light hub sum past the 2000 Hz Verlet limit (Nodal Gershgorin > 2.0, glowing red). On the right, watch torque clip at the red rail and rattle above 35 Hz.",
+      "Every single spoke stays below the explicit Verlet limit (Pairwise < 2.0), yet 36 stiff spokes pulling on one light hub sum past the 2000 Hz stability bound (Nodal Gershgorin > 2.0). On the right, watch steering torque clip against the red rail and put energy above 35 Hz.",
   },
   unifiedRepos: ["beamng-jbeam-stability-verifier"],
   invariantFormula:

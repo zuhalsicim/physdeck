@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  base: "/physdeck/",
+  base: "./",
   build: {
     target: "es2022",
     modulePreload: { polyfill: false },

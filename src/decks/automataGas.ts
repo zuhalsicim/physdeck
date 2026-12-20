@@ -586,15 +586,15 @@ const CONTROLS: readonly DeckControl[] = [
 export const automataGasDeck: SimulationDeck<AutomataGasState> = {
   id: "automata-gas",
   shortLabel: "2. Automata & Reversible Gas",
-  title: "Bit-Parallel Rule 30 & Time-Reversible HPP Lattice Gas",
+  title: "Time-Reversible HPP Lattice Gas & Bit-Parallel Rule 30",
   domain: "Discrete Dynamical Systems",
   summary:
-    "Exact discrete physics pairing a 4-bit time-reversible HPP lattice gas whose spatial entropy unwinds back to zero Hamming error with a 32-bit word-packed Rule 30 engine measuring chaotic 1-bit Lyapunov damage spread.",
+    "Pairs a 4-bit time-reversible HPP lattice gas that unwinds back to its exact initial state with a 32-bit word-packed Rule 30 cellular automaton tracking how a single flipped bit spreads over time.",
   quickGuide: {
     howToPlay:
-      "Let the central gas square expand, then click Reverse Time (Unwind Entropy) to watch every particle retrace its exact path and hold at t = 0. Click the canvas or switch to Rule 30 to test a 1-bit flip.",
+      "Let the central gas square expand for a few dozen steps, then click Reverse Time (Unwind Entropy) to watch every particle retrace its path and stop at t = 0. Click the canvas or switch to Rule 30 to flip a single bit.",
     whatToWatch:
-      "In HPP Gas, gold cells mark head-on collisions; unwinding to t = 0 restores the initial square with 0 bit errors unless you inject a 1-bit defect. In Rule 30, amber and rose cells trace chaotic 1-bit Lyapunov spread.",
+      "In HPP lattice gas mode, gold cells mark head-on collisions; reversing back to t = 0 restores the starting square with zero bit errors unless you perturb a bit mid-flight. In Rule 30 mode, amber and rose cells mark the difference cone from one flipped bit.",
   },
   unifiedRepos: ["Scientia-finita", "Scientia-finita/automata"],
   invariantFormula:

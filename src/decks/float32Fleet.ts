@@ -802,15 +802,15 @@ const PRESETS: readonly DeckPreset[] = [
 export const float32FleetDeck: SimulationDeck<Float32FleetState> = {
   id: "float32-fleet",
   shortLabel: "6. Float32 & GPU Fleet",
-  title: "IEEE-754 Float32 Stagnation Stencil & GPU Cluster Queue Replay",
+  title: "IEEE-754 Float32 Update Stagnation & 8-GPU Queue Backfill",
   domain: "Numerical Precision & Systems Scheduling",
   summary:
-    "Exposes silent IEEE-754 float32 update stagnation in an atmospheric radiative-diffusion stencil around 288.15 K alongside shifted-origin float32 recovery, paired with an 8-GPU discrete-event scheduler comparing FIFO head-of-line blocking against EASY-Backfill.",
+    "Runs a 2D radiative-diffusion stencil around 288.15 K in raw float32, shifted-origin float32 (T - T0), and float64 to show sub-half-ULP update loss, alongside an 8-GPU discrete-event scheduler comparing strict FIFO head-of-line blocking against EASY-Backfill.",
   quickGuide: {
     howToPlay:
-      "Compare Panels A, B, and C under tiny 5e-6 K heating pulses (or drag across the top grids to add heat). Below, click Enqueue 8-GPU Barrier Job and switch between EASY-Backfill and Strict FIFO.",
+      "Compare Panels A, B, and C under 5e-6 K heating increments, or drag across the top grids to add a warm pulse. In the bottom panel, click Enqueue 8-GPU Barrier Job and switch the scheduler policy between EASY-Backfill and Strict FIFO.",
     whatToWatch:
-      "At 288.15 K, raw float32 steps are 3.05e-5 K apart, so tiny heating updates round to zero and Panel A freezes (red stipple) while shifted float32 (T - T0) in Panel B matches float64. Below, green EASY-Backfill blocks pack small jobs ahead of an 8-GPU barrier.",
+      "Near 288.15 K, adjacent float32 values sit 3.05e-5 K apart, so 5e-6 K updates round back to zero in Panel A (marked in red) while shifted float32 in Panel B tracks float64 closely. Below, green EASY-Backfill jobs fill idle GPUs without delaying the reserved 8-GPU barrier.",
   },
   unifiedRepos: [
     "mixed-precision-stencils",

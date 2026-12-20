@@ -28,7 +28,34 @@ function formatSliderValue(value: number, step: number): string {
   return String(Number(value.toFixed(decimals)));
 }
 
+function applyStoredTheme(): void {
+  try {
+    const stored = window.localStorage.getItem("theme");
+    if (stored === "light" || stored === "dark") {
+      document.documentElement.dataset.theme = stored;
+    }
+  } catch {
+    // Ignore storage access restrictions in private contexts.
+  }
+}
+
+function resolveEffectiveTheme(): "light" | "dark" {
+  const explicit = document.documentElement.dataset.theme;
+  if (explicit === "dark" || explicit === "light") {
+    return explicit;
+  }
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  ) {
+    return "dark";
+  }
+  return "light";
+}
+
 export function bootstrapStudio(root: HTMLElement): StudioController {
+  applyStoredTheme();
+
   const defaultDeck = ALL_DECKS[0];
   if (defaultDeck === undefined) {
     throw new Error("No simulation decks registered.");
@@ -53,25 +80,34 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   root.innerHTML = `
     <div class="studio-shell">
       <header class="topbar">
-        <div class="brand-group">
-          <div class="brand">
-            <h1>PhysDeck</h1>
-            <span class="brand-sub">Interactive WebGPU &amp; Scientific Simulation Studio (12 Unified Repositories)</span>
-          </div>
-          <div class="kbd-hint" aria-label="Keyboard shortcuts">
-            Keys: [1-6] Deck | [Space] Play/Pause | [S] Step | [R] Reset
-          </div>
+        <div class="topbar-nav">
+          <nav class="breadcrumb" aria-label="Breadcrumb and external links">
+            <a href="https://zuhalsicimkaradavut.com/" target="_blank" rel="noopener noreferrer">Zuhal Karadavut</a>
+            <span class="nav-sep" aria-hidden="true">/</span>
+            <span class="nav-current">PhysDeck</span>
+            <span class="nav-sep" aria-hidden="true">&middot;</span>
+            <a href="https://github.com/zuhalsicim/physdeck" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <span class="nav-sep" aria-hidden="true">&middot;</span>
+            <a href="https://huggingface.co/spaces/ZuhalSicim/physdeck" target="_blank" rel="noopener noreferrer">Hugging Face Space</a>
+          </nav>
+          <button id="theme-btn" class="btn btn-quiet" type="button" aria-label="Toggle color theme">Dark theme</button>
         </div>
-        <div class="hud-strip">
-          <span id="gpu-badge" class="badge badge-gpu">Probing WebGPU...</span>
-          <span id="fps-badge" class="badge">60 FPS | 0.00 ms/step</span>
-          <span id="step-badge" class="badge">Step 0</span>
-          <button id="share-btn" class="btn btn-primary" type="button">Copy Permalink</button>
-          <button id="export-btn" class="btn" type="button">Export JSON</button>
-          <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
+        <div class="topbar-main">
+          <div class="brand-group">
+            <h1>Six Interactive Physical and Systems Simulations</h1>
+            <p class="brand-lede">Switch between six real-time browser simulations with keys 1 to 6, Space to pause, S to single-step, and R to reset.</p>
+          </div>
+          <div class="hud-strip">
+            <span id="gpu-badge" class="badge badge-gpu">Probing WebGPU...</span>
+            <span id="fps-badge" class="badge">60 FPS | 0.00 ms/step</span>
+            <span id="step-badge" class="badge">Step 0</span>
+            <button id="share-btn" class="btn btn-primary" type="button">Copy permalink</button>
+            <button id="export-btn" class="btn" type="button">Export JSON</button>
+            <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
+          </div>
         </div>
       </header>
-      <nav id="deck-tabs" class="deck-tabs" aria-label="Simulation Decks"></nav>
+      <nav id="deck-tabs" class="deck-tabs" aria-label="Simulations"></nav>
       <main class="workspace">
         <section class="stage-column">
           <div class="stage-header">
@@ -81,13 +117,13 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
             </div>
             <p id="deck-summary"></p>
           </div>
-          <div class="quick-guide" aria-label="Plain-English Simulation Guide">
+          <div class="quick-guide" aria-label="Simulation guide">
             <div class="guide-item">
-              <span class="guide-tag guide-tag-try">Try This</span>
+              <span class="guide-heading">How to test it</span>
               <span id="guide-how" class="guide-text"></span>
             </div>
             <div class="guide-item">
-              <span class="guide-tag guide-tag-watch">What You Are Seeing</span>
+              <span class="guide-heading">What to watch</span>
               <span id="guide-watch" class="guide-text"></span>
             </div>
           </div>
@@ -98,7 +134,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
         </section>
         <aside class="sidebar">
           <div>
-            <p class="section-title">Transport &amp; Deterministic Seed</p>
+            <h3 class="section-title">Run controls</h3>
             <div class="transport-row">
               <button id="play-btn" class="btn btn-primary" type="button">Pause</button>
               <button id="step-btn" class="btn" type="button">Step +1</button>
@@ -111,26 +147,26 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
                   type="number"
                   min="1"
                   max="4294967295"
-                  aria-label="Random Seed"
+                  aria-label="Random seed"
                 />
               </label>
             </div>
           </div>
           <div id="actions-block">
-            <p class="section-title">Interactive Deck Actions</p>
+            <h3 class="section-title">Actions</h3>
             <div id="actions-row" class="action-row"></div>
           </div>
           <div id="presets-block">
-            <p class="section-title">Benchmark Presets</p>
+            <h3 class="section-title">Presets</h3>
             <div id="presets-row" class="preset-row"></div>
           </div>
           <div>
-            <p class="section-title">Physical &amp; Solver Parameters</p>
+            <h3 class="section-title">Parameters</h3>
             <div id="controls-list" class="controls-list"></div>
           </div>
         </aside>
         <details class="inspector-card">
-          <summary>Mathematical Invariant &amp; WebGPU WGSL Compute Kernel (Click to expand)</summary>
+          <summary>Governing equation &amp; WebGPU WGSL kernel</summary>
           <div id="invariant-formula" class="invariant-line"></div>
           <pre id="wgsl-source" class="wgsl-pre"></pre>
         </details>
@@ -138,6 +174,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     </div>
   `;
 
+  const themeBtn = root.querySelector<HTMLButtonElement>("#theme-btn");
   const gpuBadge = root.querySelector<HTMLElement>("#gpu-badge");
   const fpsBadge = root.querySelector<HTMLElement>("#fps-badge");
   const stepBadge = root.querySelector<HTMLElement>("#step-badge");
@@ -164,6 +201,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   const toastEl = root.querySelector<HTMLElement>("#toast-msg");
 
   if (
+    !themeBtn ||
     !gpuBadge ||
     !fpsBadge ||
     !stepBadge ||
@@ -189,13 +227,32 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     !exportBtn ||
     !toastEl
   ) {
-    throw new Error("Studio DOM initialization incomplete.");
+    throw new Error("PhysDeck DOM initialization incomplete.");
   }
 
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     throw new Error("Canvas2D context unavailable.");
   }
+
+  const syncThemeButton = (): void => {
+    const current = resolveEffectiveTheme();
+    themeBtn.textContent = current === "dark" ? "Light theme" : "Dark theme";
+    themeBtn.setAttribute("aria-pressed", current === "dark" ? "true" : "false");
+  };
+
+  syncThemeButton();
+
+  themeBtn.addEventListener("click", () => {
+    const nextTheme = resolveEffectiveTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = nextTheme;
+    try {
+      window.localStorage.setItem("theme", nextTheme);
+    } catch {
+      // Ignore storage access restrictions in private contexts.
+    }
+    syncThemeButton();
+  });
 
   const syncPlayButtonLabel = (): void => {
     playBtn.textContent = isRunning ? "Pause" : "Resume";
@@ -347,7 +404,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       )
       .join("");
 
-    invariantEl.textContent = `Invariant: ${activeDeck.invariantFormula}`;
+    invariantEl.textContent = `Governing relation: ${activeDeck.invariantFormula}`;
     wgslEl.textContent = activeDeck.wgslComputeSource.trim();
     seedInput.value = String(activeSeed);
 
@@ -487,8 +544,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
 
   exportBtn.addEventListener("click", () => {
     const snapshot = {
-      studio: "PhysDeck",
-      version: "1.0.0",
+      name: "PhysDeck",
+      version: "1.0.1",
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,
@@ -583,7 +640,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     }
 
     if (ev.code === "Space" || ev.key === " ") {
-      if (tag === "SUMMARY" || tag === "A") {
+      if (tag === "SUMMARY" || tag === "A" || tag === "BUTTON") {
         return;
       }
       ev.preventDefault();

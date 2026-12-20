@@ -1128,15 +1128,15 @@ function getMetrics(state: VramSuballocState, params: DeckParams): readonly Deck
 export const vramSuballocDeck: SimulationDeck<VramSuballocState> = {
   id: "vram-suballoc",
   shortLabel: "4. Vulkan VRAM Sub-Allocator",
-  title: "Vulkan VRAM Sub-Allocator & 4 KB Granularity Page Heatmap",
+  title: "Vulkan VRAM Sub-Allocator & 4 KB Page Granularity Audit",
   domain: "GPU Memory Systems",
   summary:
-    "Simulates a 16 MB sorted free-list Vulkan sub-allocator across 4,096 4 KB pages, auditing disjoint intervals, neighbor coalescing, and Lean 4 verified bufferImageGranularity page separation between Linear buffers and Optimal tiled textures.",
+    "Simulates a 16 MB sorted free-list GPU memory allocator across 4,096 pages of 4 KB, checking interval disjointness, free-block coalescing, and Vulkan bufferImageGranularity page separation between linear buffers and optimal tiled textures.",
   quickGuide: {
     howToPlay:
-      "Hover or click anywhere on the top 16 MB memory bar or the 64x64 page grid to inspect 4 KB pages live, or load Naive Alignment Aliasing Bug to turn off the Lean 4 page guard.",
+      "Move the pointer or click across the 16 MB memory bar or the 64x64 page grid to inspect live byte offsets, or load Naive Alignment Aliasing Bug to turn off the granularity guard.",
     whatToWatch:
-      "Blue blocks are Linear buffers, green are Optimal tiled textures, and purple pages pack same-kind resources. With the Lean 4 guard off, red hazard cells expose pages where Linear and Optimal data collide inside one granularity window.",
+      "Blue blocks are linear buffers, green blocks are optimal tiled textures, and purple cells share a page safely among same-kind allocations. Turning off the page guard reveals red hazard cells where linear and optimal resources alias inside one granularity page.",
   },
   unifiedRepos: ["gpu-suballoc-lean4"],
   invariantFormula:

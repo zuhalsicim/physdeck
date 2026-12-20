@@ -1241,15 +1241,15 @@ const PRESETS: readonly DeckPreset[] = [
 export const waveTomographyDeck: SimulationDeck<WaveTomographyState> = {
   id: "wave-tomography",
   shortLabel: "5. Wave Optics & Tomography",
-  title: "Wave Optics Phase-Mask Optimizer & Sparse Tomography Morozov Lab",
+  title: "Sparse Radon Tomography & 2D FFT Phase-Mask Optics",
   domain: "Computational Imaging & Inverse Problems",
   summary:
-    "Reconstructs a 48x48 biomedical phantom from noisy sparse-angle Radon projections against the Morozov discrepancy floor, and optimizes a 64x64 diffractive aperture phase mask via a unitary 2D Radix-2 FFT Fraunhofer propagator.",
+    "Reconstructs a 48x48 phantom from noisy sparse-angle Radon projections relative to the Morozov noise floor, and shapes a 64x64 diffractive aperture phase mask through a unitary 2D Radix-2 FFT Fraunhofer propagator.",
   quickGuide: {
     howToPlay:
-      "Click Trigger Noise Overfitting (Lambda=0) to watch an unregularized CT scan amplify detector noise, then click Set Morozov Balanced Regularization. Switch to Wave-Optics mode and drag Panel 1 to paint phase aberrations.",
+      "Click Trigger Noise Overfitting (Lambda=0) to watch an unregularized reconstruction fit detector noise, then click Set Morozov Balanced Regularization. Switch the workbench dropdown to Wave-Optics mode and drag Panel 1 to paint phase perturbations.",
     whatToWatch:
-      "In Tomography, once the blue residual curve drops below the dashed yellow Morozov noise floor, the solver is fitting random noise and true image error rises. In Wave-Optics, the 2D FFT reshapes laser phase while conserving exact Parseval wave energy.",
+      "In tomography mode, once the blue residual curve drops below the dashed Morozov noise floor, further iterations fit detector noise and true phantom error climbs. In optics mode, phase updates reshape focal intensity while preserving unitary Parseval energy.",
   },
   unifiedRepos: ["differentiable-optics", "sparse-tomography-lab", "inverse-uq-bench"],
   invariantFormula:

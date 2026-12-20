@@ -3,11 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PhysDeck | Interactive WebGPU & Scientific Simulation Studio</title>
+    <title>PhysDeck: Six Interactive Physical and Systems Simulations | Zuhal Karadavut</title>
     <meta
       name="description"
-      content="Real-time browser simulation studio unifying 12 scientific computing, lattice-Boltzmann CFD, 2000 Hz soft-body physics, Vulkan VRAM sub-allocation, wave optics, and IEEE-754 precision repositories."
+      content="Six real-time browser simulations pairing WebGPU WGSL compute kernels with deterministic CPU execution across fluid dynamics, reversible lattice gas, 2000 Hz soft-body suspension stability, Vulkan VRAM sub-allocation, sparse Radon tomography, and IEEE-754 float32 rounding."
     />
+    <script>
+      try {
+        const storedTheme = localStorage.getItem("theme");
+        if (storedTheme === "light" || storedTheme === "dark") {
+          document.documentElement.dataset.theme = storedTheme;
+        }
+      } catch {
+        // Ignore storage errors in restricted browsing contexts.
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

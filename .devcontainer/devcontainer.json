@@ -1,12 +1,12 @@
 {
-  "name": "PhysDeck Simulation Studio",
+  "name": "PhysDeck",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
   "postCreateCommand": "npm ci",
   "postStartCommand": "npm run dev -- --host 0.0.0.0 --port 5173",
   "forwardPorts": [5173],
   "portsAttributes": {
     "5173": {
-      "label": "PhysDeck Interactive Studio",
+      "label": "PhysDeck Dev Server",
       "onAutoForward": "openPreview"
     }
   }

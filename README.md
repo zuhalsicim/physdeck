@@ -1,50 +1,47 @@
 # PhysDeck
 
-[![CI and Pages](https://github.com/zuhalsicim/physdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/physdeck/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/zuhalsicim/physdeck?color=34d399)](https://github.com/zuhalsicim/physdeck/releases)
-[![Live Studio](https://img.shields.io/badge/Try_Live_in_Browser-zuhalsicimkaradavut.com%2Fphysdeck-4da3ff)](https://zuhalsicimkaradavut.com/physdeck/)
-[![Open in GitHub Codespaces](https://img.shields.io/badge/Codespaces-Open_Interactive_Dev-1f2937?logo=github)](https://codespaces.new/zuhalsicim/physdeck)
-[![License: MIT](https://img.shields.io/badge/License-MIT-slate.svg)](LICENSE)
+PhysDeck runs six interactive physical and systems simulations in the browser to test fluid drag discretization, time-reversible discrete mechanics, 2000 Hz soft-body Verlet stability, Vulkan page-granularity sub-allocation, regularized inverse problems, and IEEE-754 float32 rounding stagnation. Each simulation pairs its governing WebGPU WGSL compute kernel with a seeded deterministic CPU execution path so numerical behavior, invariants, and `#deck=...&seed=...` state snapshots stay reproducible across machines with or without a WebGPU adapter.
 
-PhysDeck (`v1.0.0`) is an interactive browser simulation studio unifying 12 scientific computing, fluid dynamics, soft-body vehicle physics, Vulkan VRAM sub-allocation, wave optics, and IEEE-754 floating-point precision repositories into 6 real-time playable simulation decks.
+Open in the browser:
 
-**Try it right now in your browser (zero install):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
+- Web monograph host: [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
+- Hugging Face Space: [https://huggingface.co/spaces/ZuhalSicim/physdeck](https://huggingface.co/spaces/ZuhalSicim/physdeck)
 
-Each deck pairs a WebGPU WGSL compute kernel specification with an automatic deterministic CPU and Canvas2D execution path so every desktop (`1280x775`) and mobile (`390x844`) device runs smoothly at 60 FPS, with frame-time telemetry (`ms/step`), plain-English onboarding guides (`Try This` and `What You Are Seeing`), deterministic `#deck=...&seed=...` permalink sharing, and one-click JSON benchmark export with automatic clipboard copy.
+## Simulations and direct links
 
-## Jump Directly Into Any Live Simulation Deck
-
-| Live Browser Link | Physical & Systems Mechanism | Interactive Guide | Unified Repositories |
+| Simulation | Mechanism tested | Interactive check | Source repositories |
 | :--- | :--- | :--- | :--- |
-| [**1. D2Q9 Wind Tunnel**](https://zuhalsicimkaradavut.com/physdeck/#deck=wind-tunnel&seed=42) | Regularized D2Q9 BGK fluid solver comparing fine (`120x64`) and staircase coarse (`60x32`) drag rankings. | Drag on the tunnel to paint or erase solid walls and switch between Cylinder, Airfoil, and Wedge. | `tunnel-taught` |
-| [**2. Reversible Lattice Gas & Automata**](https://zuhalsicimkaradavut.com/physdeck/#deck=automata-gas&seed=42) | Time-reversible 4-bit HPP lattice gas alongside a 32-bit word-packed Rule 30 cellular automaton tracking 1-bit Lyapunov spread. | Click **Reverse Time** after expansion to watch spatial entropy unwind and auto-pause at `t = 0` with `0` bit errors. | `Scientia-finita`, `Scientia-finita/automata` |
-| [**3. 2000 Hz Soft-Body JBeam & FFB**](https://zuhalsicimkaradavut.com/physdeck/#deck=jbeam-ffb&seed=42) | 26-node double-wishbone and 36-spoke wheel hub integrated at `2000 Hz` against the nodal Gershgorin Verlet bound with a `500 Hz` FFB torque and `>35 Hz` FFT rattle oscilloscope. | Drag the green wheel hub to apply lateral force, trigger kerb strikes or hub impulses, and test Gershgorin breach presets. | `beamng-jbeam-stability-verifier` |
-| [**4. Vulkan VRAM Sub-Allocator**](https://zuhalsicimkaradavut.com/physdeck/#deck=vram-suballoc&seed=42) | Sorted free-list `16 MB` GPU memory arena across `4,096` `4 KB` pages auditing neighbor coalescing and Lean 4 `bufferImageGranularity` separation. | Hover or click any block on the `16 MB` strip or `64x64` page grid to inspect live byte offsets and Linear/Optimal tiling hazards. | `gpu-suballoc-lean4` |
-| [**5. Wave Optics & Sparse Tomography**](https://zuhalsicimkaradavut.com/physdeck/#deck=wave-tomography&seed=42) | Sparse-angle Radon reconstructor tracking data residual against the Morozov discrepancy noise floor, plus a unitary 2D Radix-2 FFT Fraunhofer phase-mask shaper. | Compare unregularized noise overfitting (`lambda = 0`) against Morozov regularization, or drag Panel 1 in optics mode to paint phase aberrations. | `differentiable-optics`, `sparse-tomography-lab`, `inverse-uq-bench` |
-| [**6. Float32 Stagnation & GPU Fleet**](https://zuhalsicimkaradavut.com/physdeck/#deck=float32-fleet&seed=42) | Parallel `float32`, shifted-origin `float32 (T - T0)`, and `float64` atmospheric stencils around `288.15 K`, paired with an 8-GPU FIFO vs EASY-Backfill cluster scheduler. | Drag across the top grids to inject micro-heating pulses and enqueue `8-GPU` barrier jobs to compare shadow-reservation backfill packing. | `mixed-precision-stencils`, `float32-explorable`, `gpu-fleet-scheduling`, `when-tests-pass` |
+| [1. 2D Lattice-Boltzmann Wind Tunnel](https://zuhalsicimkaradavut.com/physdeck/#deck=wind-tunnel&seed=42) | Regularized D2Q9 BGK fluid solver comparing momentum-exchange drag on a `120x64` fine grid against a `60x32` staircase-discretized coarse grid. | Paint or erase solid walls in the tunnel and compare cylinder, airfoil, and wedge drag orderings across both grids. | `tunnel-taught` |
+| [2. Time-Reversible HPP Gas & Rule 30](https://zuhalsicimkaradavut.com/physdeck/#deck=automata-gas&seed=42) | 4-bit time-reversible HPP lattice gas alongside a 32-bit word-packed Rule 30 cellular automaton tracking 1-bit difference cones. | Expand the central gas square, reverse time back to `t = 0` with zero bit errors, or inject a single-bit perturbation. | `Scientia-finita`, `Scientia-finita/automata` |
+| [3. 2000 Hz Soft-Body JBeam & FFB](https://zuhalsicimkaradavut.com/physdeck/#deck=jbeam-ffb&seed=42) | 26-node double-wishbone suspension and 36-spoke wheel hub stepped at `2000 Hz` against the nodal Gershgorin Verlet stability bound, with `500 Hz` steering torque and `>35 Hz` spectrum plots. | Drag the wheel hub, strike a sawtooth kerb, and test a hub-spoke stiffness setup where single beams look stable while the hub sum breaches `2.0`. | `beamng-jbeam-stability-verifier` |
+| [4. Vulkan VRAM Sub-Allocator](https://zuhalsicimkaradavut.com/physdeck/#deck=vram-suballoc&seed=42) | Sorted free-list `16 MB` memory arena across `4,096` pages of `4 KB` checking interval disjointness, neighbor coalescing, and `bufferImageGranularity` separation. | Inspect pages on the `16 MB` bar or `64x64` grid and disable the page guard to expose linear/optimal aliasing cells. | `gpu-suballoc-lean4` |
+| [5. Sparse Tomography & Wave Optics](https://zuhalsicimkaradavut.com/physdeck/#deck=wave-tomography&seed=42) | Sparse-angle Radon reconstruction relative to the Morozov discrepancy noise floor, paired with a unitary 2D Radix-2 FFT Fraunhofer phase-mask propagator. | Set `lambda = 0` under noisy projections to watch residual drop below the Morozov floor while phantom error rises, or paint aperture phase perturbations. | `differentiable-optics`, `sparse-tomography-lab`, `inverse-uq-bench` |
+| [6. Float32 Stagnation & 8-GPU Queue](https://zuhalsicimkaradavut.com/physdeck/#deck=float32-fleet&seed=42) | 2D radiative-diffusion stencil around `288.15 K` in raw `float32`, shifted `float32 (T - T0)`, and `float64`, paired with an 8-GPU FIFO and EASY-Backfill job scheduler. | Apply `5e-6 K` sub-half-ULP heating increments and enqueue an `8-GPU` barrier job under strict FIFO and EASY-Backfill policies. | `mixed-precision-stencils`, `float32-explorable`, `gpu-fleet-scheduling`, `when-tests-pass` |
 
-## Keyboard Shortcuts
+## Keyboard shortcuts
 
 When focus is outside form inputs and dropdowns:
 
-- `1` through `6`: Switch directly to Simulation Deck 1 through 6
-- `Space`: Pause or Resume live simulation
-- `S`: Advance a single deterministic simulation step (`Step +1`)
-- `R`: Reset the active deck to `Step 0` with the active seed
+- `1` to `6`: switch between simulations 1 to 6
+- `Space`: pause or resume
+- `S`: advance one deterministic step (`Step +1`)
+- `R`: reset the active simulation to `Step 0` with the current seed
 
-## Run Offline from Release Bundle or Source
+## Run locally or offline
 
-### Option A: Self-Contained Release Bundle (Zero Build Step)
+The production bundle uses relative asset paths (`./assets/...`), so the same `dist/` directory runs under a subpath (`/physdeck/`), inside a Hugging Face static Space, or from a local static file server.
 
-Download `physdeck-v1.0.0-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases), extract it, and serve it over any static HTTP server:
+### Serve a release bundle offline
+
+Download `physdeck-v1.0.1-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases), extract it, and run any static HTTP server inside the extracted folder:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-### Option B: Local Development & Verification
+### Build and verify from source
 
-Requires Node.js `>= 24` (or open directly in [GitHub Codespaces](https://codespaces.new/zuhalsicim/physdeck)):
+Requires Node.js `>= 24`:
 
 ```bash
 npm ci
@@ -54,6 +51,12 @@ npm test
 npm run build
 npm run dev
 ```
+
+## Scope and limits
+
+- **2D interactive grid resolutions:** The browser simulations use compact 2D grids (`120x64` and `60x32` for D2Q9 lattice-Boltzmann flow, `128x72` for HPP lattice gas, `48x48` for Radon tomography, `64x64` for 2D FFT Fraunhofer optics, and `40x24` for the radiative-diffusion stencil) chosen to hold 60 FPS in a browser tab. They demonstrate the underlying discretization and rounding mechanisms rather than full 3D resolved continuum benchmarks; larger offline sweeps live in the linked source repositories.
+- **Linearized 26-node JBeam suspension slice:** The `2000 Hz` soft-body model represents one double-wishbone corner and 36-spoke wheel hub (26 nodes) to isolate nodal Gershgorin degree accumulation against pairwise beam checks, rather than a full multi-hundred-node vehicle chassis mesh with nonlinear tire contact.
+- **WebGPU shader validation and deterministic CPU fallback:** On browsers with WebGPU enabled, PhysDeck probes the adapter and compiles all six WGSL compute kernels at startup, while stepping the live 60 FPS interactive loop and Canvas2D plots through the seeded deterministic CPU solver so state hashes, single-step inspection, and headless test runs remain bit-reproducible everywhere, including browsers and mobile devices where WebGPU compute dispatch is absent.
 
 ## License
 
