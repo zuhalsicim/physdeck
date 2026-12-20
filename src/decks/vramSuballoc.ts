@@ -692,20 +692,20 @@ function createState(seed: number, params: DeckParams): VramSuballocState {
   };
 
   // Seed richer initial mixed arena population (~18-25% utilization) so strip & 64x64 heatmap read clearly
-  const seedEnvelopeKb = Math.max(allocSizeKb, 84);
-  for (let i = 0; i < 42; i += 1) {
-    const envelope = i % 4 === 0 ? Math.min(256, seedEnvelopeKb * 2) : seedEnvelopeKb;
+  const seedEnvelopeKb = Math.max(allocSizeKb, 112);
+  for (let i = 0; i < 84; i += 1) {
+    const envelope = i % 3 === 0 ? Math.min(320, seedEnvelopeKb * 2) : seedEnvelopeKb;
     const spec = sampleNextAllocationSpec(state, envelope);
     allocateVramBlock(state, spec.kind, spec.bytes, guardActive, granularityBytes);
   }
-  for (let f = 0; f < 9; f += 1) {
-    if (state.allocations.length > 4) {
+  for (let f = 0; f < 14; f += 1) {
+    if (state.allocations.length > 8) {
       const idx = state.rng.nextInt(0, state.allocations.length);
       freeVramBlockAtIndex(state, idx);
     }
   }
-  for (let i = 0; i < 12; i += 1) {
-    const spec = sampleNextAllocationSpec(state, allocSizeKb);
+  for (let i = 0; i < 16; i += 1) {
+    const spec = sampleNextAllocationSpec(state, seedEnvelopeKb);
     allocateVramBlock(state, spec.kind, spec.bytes, guardActive, granularityBytes);
   }
 
