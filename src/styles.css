@@ -387,6 +387,13 @@ a:hover {
   text-decoration: none;
 }
 
+.repo-pill-suite {
+  border-color: var(--teal);
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-weight: 600;
+}
+
 .quick-guide {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

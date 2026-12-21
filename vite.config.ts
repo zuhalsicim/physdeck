@@ -31,7 +31,7 @@ function physdeckOfflinePwaPlugin(): Plugin {
       ];
 
       const swSource = [
-        'const CACHE_NAME = "physdeck-v1.1.0";',
+        'const CACHE_NAME = "physdeck-v1.1.1";',
         `const PRECACHE_URLS = ${JSON.stringify(precacheList, null, 2)};`,
         "",
         'self.addEventListener("install", (event) => {',

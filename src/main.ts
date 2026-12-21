@@ -98,6 +98,58 @@ function repoUrl(repoLabel: string): string {
   return `https://github.com/zuhalsicim/${repoLabel}`;
 }
 
+interface CrossSuitePair {
+  readonly vericoreDomain: string;
+  readonly invariaGate: string;
+}
+
+function resolveCrossSuitePair(
+  deckId: DeckId,
+  externalParsed: TraceParseSuccess | null,
+  params: DeckParams,
+): CrossSuitePair {
+  if (deckId === "wind-tunnel") {
+    return { vericoreDomain: "cps", invariaGate: "physics.symplectic_energy" };
+  }
+  if (deckId === "automata-gas") {
+    return { vericoreDomain: "automata", invariaGate: "precision.reduction_determinism" };
+  }
+  if (deckId === "jbeam-ffb") {
+    return { vericoreDomain: "cps", invariaGate: "physics.jbeam_2000hz_stability" };
+  }
+  if (deckId === "vram-suballoc") {
+    return { vericoreDomain: "gpu_alloc", invariaGate: "precision.krylov_defect" };
+  }
+  if (deckId === "wave-tomography") {
+    return { vericoreDomain: "prob", invariaGate: "optics.nyquist_propagation" };
+  }
+  if (deckId === "float32-fleet") {
+    return { vericoreDomain: "storage", invariaGate: "precision.float32_stagnation" };
+  }
+  const gateHint =
+    externalParsed !== null
+      ? externalParsed.trace.gateName.toLowerCase()
+      : typeof params.traceSource === "string"
+        ? params.traceSource.toLowerCase()
+        : "";
+  if (gateHint.includes("gpu") || gateHint.includes("aliasing") || gateHint.includes("traverse")) {
+    return { vericoreDomain: "gpu_alloc", invariaGate: "precision.krylov_defect" };
+  }
+  if (gateHint.includes("jbeam") || gateHint.includes("beamng")) {
+    return { vericoreDomain: "cps", invariaGate: "physics.jbeam_2000hz_stability" };
+  }
+  if (gateHint.includes("prob") || gateHint.includes("frechet")) {
+    return { vericoreDomain: "prob", invariaGate: "stats.Frechet_prob_bounds" };
+  }
+  if (gateHint.includes("sql")) {
+    return { vericoreDomain: "sql", invariaGate: "safety.tenant_log_isolation" };
+  }
+  if (gateHint.includes("pasteur") || gateHint.includes("kink") || gateHint.includes("thermal")) {
+    return { vericoreDomain: "cps", invariaGate: "physics.thermal_conservation" };
+  }
+  return { vericoreDomain: "cps", invariaGate: "geometry.oriented_aabb_clearance" };
+}
+
 function formatSliderValue(value: number, step: number): string {
   if (value !== 0 && Math.abs(value) < 1e-3) {
     return value.toExponential(2);
@@ -598,12 +650,19 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     summaryEl.textContent = activeDeck.summary;
     guideHowEl.textContent = activeDeck.quickGuide.howToPlay;
     guideWatchEl.textContent = activeDeck.quickGuide.whatToWatch;
-    reposEl.innerHTML = activeDeck.unifiedRepos
-      .map(
-        (r) =>
-          `<a class="repo-pill" href="${escapeHtml(repoUrl(r))}" target="_blank" rel="noopener noreferrer">${escapeHtml(r)}</a>`,
-      )
-      .join("");
+    const pair = resolveCrossSuitePair(activeDeck.id, activeExternalParsed, activeParams);
+    const crossPills = [
+      `<a class="repo-pill repo-pill-suite" href="https://zuhalsicimkaradavut.com/vericore/#domain=${escapeHtml(pair.vericoreDomain)}" target="_blank" rel="noopener noreferrer">Lean 4 &amp; Rust in VeriCore</a>`,
+      `<a class="repo-pill repo-pill-suite" href="https://zuhalsicimkaradavut.com/invaria/#gate=${escapeHtml(pair.invariaGate)}" target="_blank" rel="noopener noreferrer">Python check in Invaria</a>`,
+    ].join("");
+    reposEl.innerHTML =
+      crossPills +
+      activeDeck.unifiedRepos
+        .map(
+          (r) =>
+            `<a class="repo-pill" href="${escapeHtml(repoUrl(r))}" target="_blank" rel="noopener noreferrer">${escapeHtml(r)}</a>`,
+        )
+        .join("");
 
     invariantEl.textContent = `Governing relation: ${activeDeck.invariantFormula}`;
     wgslEl.textContent = activeDeck.wgslComputeSource.trim();
