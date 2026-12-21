@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "private": true,
   "license": "Apache-2.0",
-  "description": "Seven real-time browser simulations and embeddable trace viewers pairing WebGPU WGSL compute kernels with deterministic CPU solvers across fluid dynamics, reversible lattice gas, 2000 Hz soft-body physics, GPU memory sub-allocation, inverse problems, IEEE-754 float32 rounding, and cross-suite trace inspection.",
+  "description": "Seven real-time browser simulations and embeddable trace viewers running on deterministic CPU solvers, with WGSL compute kernels that are compile-checked through WebGPU, across fluid dynamics, reversible lattice gas, 2000 Hz soft-body physics, GPU memory sub-allocation, inverse problems, IEEE-754 float32 rounding, and cross-suite trace inspection.",
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
