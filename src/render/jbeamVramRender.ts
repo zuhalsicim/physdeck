@@ -194,7 +194,7 @@ function renderSuspensionLeftPanel(
     ctx.fillStyle = "#ffe4e6";
     ctx.font = "600 11px 'JetBrains Mono', monospace";
     ctx.fillText(
-      "GERSHGORIN BREACH (>2.0): Verlet Nyquist hub blowup safely clamped",
+      "GERSHGORIN BREACH (w*dt >= 2.0): detector live, hub buzz scripted",
       24,
       height - 35,
     );

@@ -120,11 +120,11 @@ export const jbeamFfbDeck: SimulationDeck<JbeamFfbState> = {
     howToPlay:
       "Drag the green wheel hub on the left to push the suspension, trigger a sawtooth kerb strike or hub impulse, or load the Nodal Gershgorin Hub Breach preset.",
     whatToWatch:
-      "Every single spoke stays below the explicit Verlet limit (Pairwise < 2.0), yet 36 stiff spokes pulling on one light hub sum past the 2000 Hz stability bound (Nodal Gershgorin > 2.0). On the right, watch steering torque clip against the red rail and put energy above 35 Hz.",
+      "Every single spoke stays below the explicit Verlet limit (Pairwise < 2.0), yet 36 stiff spokes pulling on one light hub sum past the 2000 Hz stability bound (Nodal Gershgorin > 2.0). On the right, watch steering torque clip against the red rail and put energy above 35 Hz. The breach flag is computed from the live stiffnesses, but the instability cue is partly scripted: past the threshold the solver adds an alternating-sign acceleration scaled by the excess. The Gershgorin bound is conservative, so crossing it does not by itself mean the integrator diverges.",
   },
   unifiedRepos: ["beamng-jbeam-stability-verifier"],
   invariantFormula:
-    "max_i(sqrt(2 * sum_j(k_ij) / m_i) * dt) < 2.0  (at 2000 Hz, dt = 0.0005 s)",
+    "max_i(sqrt(2 * sum_j(k_ij) / m_i) * dt) < 2.0  (Verlet limit w*dt < 2 applied to a Gershgorin bound on w; at 2000 Hz, dt = 0.0005 s)",
   wgslComputeSource: JBEAM_FFB_WGSL,
   controls: CONTROLS,
   actions: ACTIONS,

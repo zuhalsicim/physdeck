@@ -118,7 +118,7 @@ export const traceInspectorDeck: SimulationDeck<TraceInspectorState> = {
     howToPlay:
       "Drag the wheel hub on the left, click any of the four cross-suite presets, or use Load Trace JSON and window drag-and-drop to inspect a physdeck.trace.v1, .jbeam, or GPU sub-allocator file.",
     whatToWatch:
-      "Toggle Show Repaired Fallback to compare candidate breaches (Gershgorin r_i > 2.0, 4 KB linear/optimal page collisions, Spitzer-Harm VJP kinks, or slow-manifold Lyapunov drift) against repaired execution.",
+      "Toggle Show Repaired Fallback to compare candidate breaches (Gershgorin r_i > 2.0, 4 KB linear/optimal page collisions, Spitzer-Harm VJP kinks, or slow-manifold Lyapunov drift) against repaired execution. The breach flags are computed from the live stiffnesses, but the instability cue is partly scripted: above r_i = 2.0 the solver adds an alternating-sign acceleration to the candidate frame.",
   },
   unifiedRepos: [
     "invaria",
@@ -127,7 +127,7 @@ export const traceInspectorDeck: SimulationDeck<TraceInspectorState> = {
     "gpu-suballoc-lean4",
   ],
   invariantFormula:
-    "r_i = dt^2 * sum_j(2 * k_ij / m_i) <= 2.0  AND  (diff_kind(a, b) => page_G(a) < page_G(b))",
+    "r_i = dt^2 * sum_j(2 * k_ij / m_i) <= 2.0 (audit bound; r_i = (w*dt)^2, so it is stricter than the Verlet limit w*dt < 2, i.e. r_i < 4)  AND  (diff_kind(a, b) => page_G(a) < page_G(b))",
   wgslComputeSource: TRACE_INSPECTOR_WGSL,
   controls: CONTROLS,
   actions: ACTIONS,
