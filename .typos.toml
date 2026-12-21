@@ -1,0 +1,5 @@
+[default.extend-identifiers]
+FLT_MAX = "FLT_MAX"
+
+[files]
+extend-exclude = ["dist/**", "node_modules/**", "package-lock.json"]

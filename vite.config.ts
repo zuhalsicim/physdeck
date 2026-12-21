@@ -1,3 +1,6 @@
+// Copyright 2026 Zuhal Karadavut
+// SPDX-License-Identifier: Apache-2.0
+
 import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
@@ -31,7 +34,7 @@ function physdeckOfflinePwaPlugin(): Plugin {
       ];
 
       const swSource = [
-        'const CACHE_NAME = "physdeck-v1.1.1";',
+        'const CACHE_NAME = "physdeck-v1.2.0";',
         `const PRECACHE_URLS = ${JSON.stringify(precacheList, null, 2)};`,
         "",
         'self.addEventListener("install", (event) => {',

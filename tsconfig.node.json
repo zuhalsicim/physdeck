@@ -4,5 +4,12 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client", "@webgpu/types"]
   },
-  "include": ["vite.config.ts", "eslint.config.js", "tests/**/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "eslint.config.js",
+    "tests/**/*.ts",
+    "examples/**/*.ts",
+    "benchmarks/**/*.ts",
+    "scripts/**/*.ts"
+  ]
 }

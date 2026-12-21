@@ -1,9 +1,41 @@
 {
   "name": "physdeck",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
-  "description": "Seven real-time browser simulations pairing WebGPU WGSL compute kernels with deterministic CPU execution across fluid dynamics, reversible lattice gas, 2000 Hz soft-body physics, GPU memory sub-allocation, inverse problems, IEEE-754 float32 rounding, and cross-suite trace inspection.",
+  "license": "Apache-2.0",
+  "description": "Seven real-time browser simulations and embeddable trace viewers pairing WebGPU WGSL compute kernels with deterministic CPU solvers across fluid dynamics, reversible lattice gas, 2000 Hz soft-body physics, GPU memory sub-allocation, inverse problems, IEEE-754 float32 rounding, and cross-suite trace inspection.",
   "type": "module",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./math": {
+      "types": "./src/math/index.ts",
+      "default": "./src/math/index.ts"
+    },
+    "./shaders": {
+      "types": "./src/shaders/index.ts",
+      "default": "./src/shaders/index.ts"
+    },
+    "./solvers": {
+      "types": "./src/solvers/index.ts",
+      "default": "./src/solvers/index.ts"
+    },
+    "./parsers": {
+      "types": "./src/parsers/index.ts",
+      "default": "./src/parsers/index.ts"
+    },
+    "./embed": {
+      "types": "./src/embed/index.ts",
+      "default": "./src/embed/index.ts"
+    },
+    "./decks": {
+      "types": "./src/decks/index.ts",
+      "default": "./src/decks/index.ts"
+    }
+  },
   "engines": {
     "node": ">=24.0.0"
   },
@@ -13,8 +45,10 @@
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.node.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
-    "lint": "eslint . --max-warnings 0",
-    "test": "vitest run"
+    "lint": "node scripts/check_spdx.mjs && eslint . --max-warnings 0",
+    "test": "vitest run",
+    "test:examples": "node scripts/verify_examples.ts",
+    "bench": "node benchmarks/bench_solvers.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

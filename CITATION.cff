@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "PhysDeck: Interactive WebGPU and Deterministic CPU Physical and Systems Simulation Studio"
+message: "If you use PhysDeck in research, engineering diagnostics, or educational material, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: Zuhal
+    family-names: Karadavut
+    orcid: "https://orcid.org/0009-0008-0228-3282"
+    website: "https://zuhalsicimkaradavut.com"
+repository-code: "https://github.com/zuhalsicim/physdeck"
+url: "https://zuhalsicimkaradavut.com/physdeck/"
+version: "1.2.0"
+date-released: "2026-12-21"
+license: Apache-2.0
+keywords:
+  - webgpu
+  - wgsl
+  - lattice-boltzmann
+  - cellular-automata
+  - soft-body-physics
+  - vulkan
+  - inverse-problems
+  - floating-point

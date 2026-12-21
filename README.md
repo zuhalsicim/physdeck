@@ -1,79 +1,136 @@
-# PhysDeck
+# PhysDeck (`v1.2.0`)
 
-PhysDeck (`v1.1.0`) is a zero-install browser lab for seeing and debugging numerical, physical, and GPU-memory failures that pass ordinary unit tests.
+PhysDeck is an interactive browser studio, headless TypeScript solver and parser library, and `<physdeck-trace-viewer>` Web Component for inspecting physical and systems invariants in real time. It pairs seven WebGPU WGSL compute kernels with deterministic CPU solvers so simulation failures from CI, `.jbeam` vehicle files, and Vulkan sub-allocator traces replay side-by-side against their repaired fallbacks without a backend server.
 
-- **Try in 0 seconds (live in browser):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/) · [Hugging Face Space](https://huggingface.co/spaces/ZuhalSicim/physdeck)
-- **Install offline in 1 click:** Click **Install offline app** in the top bar (PWA), or download `physdeck-v1.1.0-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases).
-- **Bring your own trace:** Drag and drop any `invaria` `GateReport.to_physdeck_trace()` JSON, raw BeamNG `.jbeam` vehicle file, or Vulkan sub-allocator trace onto the window to scrub frame-by-frame between the failing run and the repaired fallback, then click **Copy permalink** (`#trace=<base64url>`) to share the exact bug state in a URL.
+- **Live Web Studio (0-second open):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
+- **Hugging Face Space:** [https://huggingface.co/spaces/ZuhalSicim/physdeck](https://huggingface.co/spaces/ZuhalSicim/physdeck)
+- **Offline PWA & Attested Static Bundle:** [`physdeck-v1.2.0-web-dist.zip`](https://github.com/zuhalsicim/physdeck/releases/tag/v1.2.0) (installable offline PWA with `SHA256SUMS.txt` and GitHub build provenance attestation)
+- **Headless Library & Web Component:** Import `physdeck/solvers`, `physdeck/parsers`, `physdeck/shaders`, `physdeck/math`, or `physdeck/embed` directly in Node.js `>= 24` or browser apps ([`ARCHITECTURE.md`](./ARCHITECTURE.md))
+- **Companion Verification Libraries:** Formal Lean 4 and zero-unsafe Rust proofs in [VeriCore](https://zuhalsicimkaradavut.com/vericore/) and Python runtime invariant gates in [Invaria](https://zuhalsicimkaradavut.com/invaria/)
 
-## Why use PhysDeck over static logs or assertions
+---
 
-1. **See the failure mechanism immediately:** Instead of a scalar `AssertionError`, watch coarse-grid drag rankings flip in a wind tunnel, `2000 Hz` multi-spoke wheel hubs breach the coupled Verlet stability bound `2.0`, `4 KB` Vulkan pages collide between linear buffers and tiled textures, or `5e-6 K` heating updates vanish into `float32` rounding around `288.15 K`.
-2. **Paired WebGPU WGSL + bit-exact CPU execution:** Every simulation validates its governing WebGPU WGSL compute shader and steps a seeded deterministic CPU reference solver, so `#deck=...&seed=...` and `#trace=...` links reproduce identically on laptops, servers, and phones with or without a WebGPU adapter.
-3. **Closed loop with Python and Rust CI:** Failing checks in [`invaria`](https://github.com/zuhalsicim/invaria) and [`vericore`](https://github.com/zuhalsicim/vericore) export `physdeck.trace.v1` JSON that opens directly in Deck 7.
+## Where Teams Use PhysDeck
 
-## Simulations and direct links
+1. **Game Physics `2000 Hz` `.jbeam` Hub Stability and Direct-Drive FFB Rattle:** Vehicle physics engineers drag raw BeamNG `.jbeam` JSON or SJSON files onto Deck 7 (or audit them headlessly in CI) to catch multi-spoke wheel-hub assemblies whose pairwise beam ratios pass (`r_pair < 2.0`) while coupled nodal Gershgorin ratios exceed the `2000 Hz` explicit Verlet stability limit (`r_i > 2.0`), and inspect `> 35 Hz` steering tie-rod rattle on a `500 Hz` Hann-windowed FFT spectrum.
+2. **Vulkan `4 KB` `bufferImageGranularity` Allocator Tracing:** Graphics systems teams replay linear (`VkBuffer`) and optimal-tiled (`VkImage`) allocation logs to isolate `4 KB` and `64 KB` page-aliasing collisions between naive `256 B` sub-allocators and two-sided granularity guards across a `16 MB` (`4,096`-page) arena.
+3. **Zero-Server CI Visual Failure Replay (`invaria` and `vericore`):** When a Python `invaria` conservation check or a Rust/C `vericore` invariant fails in GitHub Actions, the test log prints a self-contained `https://zuhalsicimkaradavut.com/physdeck/#trace=<base64url>` permalink that opens directly into candidate-vs-repaired scrubbing in any reviewer's browser.
+4. **Inverse-Problem Overfitting and Mixed-Precision Stagnation Diagnostics:** Scientific computing engineers test sparse-angle Radon tomography against the Morozov discrepancy noise floor (`||A x - b||_2 >= tau * sqrt(M) * sigma`) and measure IEEE-754 `float32` sub-half-ULP update loss on `288.15 K` atmospheric stencils alongside shifted-anomaly `float32` state representations.
 
-| Simulation | Mechanism tested | Interactive check | Source repositories |
-| :--- | :--- | :--- | :--- |
-| [1. 2D Lattice-Boltzmann Wind Tunnel](https://zuhalsicimkaradavut.com/physdeck/#deck=wind-tunnel&seed=42) | Regularized D2Q9 BGK fluid solver comparing momentum-exchange drag on a `120x64` fine grid against a `60x32` staircase-discretized coarse grid. | Paint or erase solid walls in the tunnel and compare cylinder, airfoil, and wedge drag orderings across both grids. | `tunnel-taught` |
-| [2. Time-Reversible HPP Gas & Rule 30](https://zuhalsicimkaradavut.com/physdeck/#deck=automata-gas&seed=42) | 4-bit time-reversible HPP lattice gas alongside a 32-bit word-packed Rule 30 cellular automaton tracking 1-bit difference cones. | Expand the central gas square, reverse time back to `t = 0` with zero bit errors, or inject a single-bit perturbation. | `Scientia-finita`, `Scientia-finita/automata` |
-| [3. 2000 Hz Soft-Body JBeam & FFB](https://zuhalsicimkaradavut.com/physdeck/#deck=jbeam-ffb&seed=42) | 26-node double-wishbone suspension and 36-spoke wheel hub stepped at `2000 Hz` against the nodal Gershgorin Verlet stability bound, with `500 Hz` steering torque and `>35 Hz` spectrum plots. | Drag the wheel hub, strike a sawtooth kerb, and test a hub-spoke stiffness setup where single beams look stable while the hub sum breaches `2.0`. | `beamng-jbeam-stability-verifier` |
-| [4. Vulkan VRAM Sub-Allocator](https://zuhalsicimkaradavut.com/physdeck/#deck=vram-suballoc&seed=42) | Sorted free-list `16 MB` memory arena across `4,096` pages of `4 KB` checking interval disjointness, neighbor coalescing, and `bufferImageGranularity` separation. | Inspect pages on the `16 MB` bar or `64x64` grid and disable the page guard to expose linear/optimal aliasing cells. | `gpu-suballoc-lean4` |
-| [5. Sparse Tomography & Wave Optics](https://zuhalsicimkaradavut.com/physdeck/#deck=wave-tomography&seed=42) | Sparse-angle Radon reconstruction relative to the Morozov discrepancy noise floor, paired with a unitary 2D Radix-2 FFT Fraunhofer phase-mask propagator. | Set `lambda = 0` under noisy projections to watch residual drop below the Morozov floor while phantom error rises, or paint aperture phase perturbations. | `differentiable-optics`, `sparse-tomography-lab`, `inverse-uq-bench` |
-| [6. Float32 Stagnation & 8-GPU Queue](https://zuhalsicimkaradavut.com/physdeck/#deck=float32-fleet&seed=42) | 2D radiative-diffusion stencil around `288.15 K` in raw `float32`, shifted `float32 (T - T0)`, and `float64`, paired with an 8-GPU FIFO and EASY-Backfill job scheduler. | Apply `5e-6 K` sub-half-ULP heating increments and enqueue an `8-GPU` barrier job under strict FIFO and EASY-Backfill policies. | `mixed-precision-stencils`, `float32-explorable`, `gpu-fleet-scheduling`, `when-tests-pass` |
-| [7. Coupled Frame, VRAM & Trace Inspector](https://zuhalsicimkaradavut.com/physdeck/#deck=trace-inspector&seed=42) | Coupled `2000 Hz` soft-body wheel-hub frame streaming mixed linear/optimal allocations into a `16 MB` `bufferImageGranularity` arena, paired with side-by-side candidate vs repaired trace replay. | Load `Pasteur Tesseract Adjoint Kink`, `Zeroth Slow-Manifold Lyapunov Wedge`, `BeamNG 36-Spoke Hub Instability`, or `Traverse 4 KB Page Aliasing`, or drop external `.jbeam` and JSON traces. | `invaria`, `vericore`, `beamng-jbeam-stability-verifier`, `gpu-suballoc-lean4` |
+---
 
-## Cross-suite trace import and `#trace=<base64url>` permalinks
+## How PhysDeck Compares to Existing Tools
 
-Click **Load Trace JSON** in the top bar or drop a file anywhere onto the window to open Deck 7 and compare candidate execution against a repaired fallback:
+| Capability | Scalar `pytest` / `cargo test` Assertions | Static Matplotlib / Jupyter Plots | RenderDoc / Vulkan Memory Visualizer | Desktop Simulation GUIs (ParaView, BeamNG Editor) | PhysDeck (`v1.2.0`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Zero-install browser replay from a CI URL (`#trace=`)** | Text traceback only | Requires notebook server or image artifacts | Requires local desktop binary and capture file | Requires multi-GB desktop install | Opens instantaneously from URL hash or offline PWA |
+| **Candidate vs. repaired side-by-side scrubbing** | Manual print comparison | Static multi-subplot script per failure | Single capture state inspection | Manual reload between candidate configs | Built-in live toggle across all trace formats |
+| **Embeddable Shadow DOM `<physdeck-trace-viewer>`** | No | Static exported PNG/SVG | No | No | Drop-in Custom Element with zero runtime deps |
+| **Headless deterministic Node.js solver & parser API** | Language-native test runner | Python kernel required | Offline CLI capture tools | Heavy native runtime | Native Node `>= 24` TypeScript modules |
+| **Full 3D production mesh / hardware GPU driver capture** | Depends on bindings | Offline post-processing | Full hardware Vulkan/D3D12 frame capture | Full 3D vehicle & continuum solvers | Scoped to 2D lattices and reduced-order diagnostic graphs |
 
-- **`physdeck.trace.v1` envelopes:** Emitted by `invaria` (`GateReport.to_physdeck_trace()`), `vericore`, and PhysDeck's own **Export JSON** button (`PASS`, `HOLD`, `INSUFFICIENT_POWER`, or `FAIL`).
-- **Raw BeamNG `.jbeam` JSON or SJSON-subset vehicle files:** Parses node coordinates, `nodeWeight` masses, and `(id1, id2, beamSpring, beamDamp)` beams at `2000 Hz` (`dt = 0.0005 s`), computes each node's coupled explicit Verlet Gershgorin eigenvalue ratio `r_i = dt^2 * sum_j (2 * k_ij / m_i)` (`unstable` when `r_i > 2.0`), and synthesizes a repaired stiffness profile (`r_i <= 1.60`).
-- **Raw GPU sub-allocator operation traces:** Replays `{"capacity": ..., "granularity": 4096, "ops": [{"op": "alloc", "kind": "linear" | "optimal", "size": ..., "align": ...}, ...]}` to flag `4 KB` `bufferImageGranularity` page-aliasing collisions alongside a two-sided page-guarded layout.
+---
 
-When a loaded trace fits under `8 KB` encoded, PhysDeck updates `#trace=<base64url>` automatically so **Copy permalink** shares a self-contained link to the exact bug trace.
+## Drop Into Your Codebase in 3 Lines
 
-## Keyboard shortcuts
+### 1. Headless TypeScript Parser or Solver (`Node.js >= 24`)
 
-When focus is outside form inputs and dropdowns:
+```ts
+import fs from "node:fs";
+import { parseTraceInput } from "./src/parsers/index.ts";
 
-- `1` to `7`: switch between simulations 1 to 7
-- `Space`: pause or resume
-- `S`: advance one deterministic step (`Step +1`)
-- `R`: reset the active simulation to `Step 0` with the current seed
-
-## Run locally or offline
-
-The production bundle uses relative asset paths (`./assets/...`), so the same `dist/` directory runs under a subpath (`/physdeck/`), inside a Hugging Face static Space, or from a local static file server.
-
-### Serve a release bundle offline
-
-Download `physdeck-v1.1.0-web-dist.zip` from [GitHub Releases](https://github.com/zuhalsicim/physdeck/releases), extract it, and run any static HTTP server inside the extracted folder:
-
-```bash
-python3 -m http.server 8080
+const audit = parseTraceInput(fs.readFileSync("covet_suspension_F.jbeam", "utf8"));
+if (audit.ok && audit.jbeamOverlay) console.log(audit.jbeamOverlay.unstableNodeCount, audit.trace.verdict);
 ```
 
-### Build and verify from source
+### 2. Embed `<physdeck-trace-viewer>` in Any Docs Page or Dashboard
 
-Requires Node.js `>= 24`:
+```html
+<script type="module">
+  import { registerPhysDeckTraceViewer } from "./src/embed/index.ts";
+  registerPhysDeckTraceViewer();
+</script>
+<physdeck-trace-viewer preset="traverse-aliasing" show-repaired="true"></physdeck-trace-viewer>
+```
+
+### 3. Emit a Zero-Server `#trace=<base64url>` Permalink from CI
+
+```python
+import base64, json
+trace = {"schema": "physdeck.trace.v1", "source": "ci", "version": "1.2.0", "gateName": "physics.thermal",
+         "verdict": "FAIL", "frames": [{"step": 0, "values": [300.0, 319.8], "reference": [300.0, 312.5], "defect": 0.042}]}
+print("https://zuhalsicimkaradavut.com/physdeck/#trace=" + base64.urlsafe_b64encode(json.dumps(trace).encode()).decode().rstrip("="))
+```
+
+---
+
+## Seven Interactive Simulations
+
+Every simulation accepts deterministic `#deck=<slug>&seed=<uint32>` deep-links and exposes both its governing relation and its WebGPU WGSL compute kernel directly in the studio inspector.
+
+| Deck | Slug & Live Deep-Link | Governing Relation & Failure Mode | Solver & WGSL Kernel |
+| :--- | :--- | :--- | :--- |
+| **1. Sub-Cell LBM Wind Tunnel** | [`#deck=wind-tunnel&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=wind-tunnel&seed=42) | D2Q9 BGK Navier-Stokes lattice comparing fine (`120 x 64`) vs. coarse (`60 x 32`) momentum-exchange drag rankings across cylinder, airfoil, and wedge obstacles | `windTunnelSolver.ts` / `windTunnel.wgsl` |
+| **2. Reversible Lattice Gas & Rule 30** | [`#deck=automata-gas&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=automata-gas&seed=42) | Exact `0`-bit Hamming state restoration under HPP time reversal alongside chaotic `1`-bit Lyapunov damage cones in `32`-bit packed Rule 30 | `automataGasSolver.ts` / `automataGas.wgsl` |
+| **3. 2000 Hz JBeam & Sim-Racing FFB** | [`#deck=jbeam-ffb&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=jbeam-ffb&seed=42) | Coupled nodal Gershgorin bound $\omega_G \Delta t = \sqrt{2 \sum_j k_{ij} / m_i}\,\Delta t < 2.0$ at $\Delta t = 0.5\text{ ms}$ plus `500 Hz` tie-rod FFB clipping and `> 35 Hz` rattle FFT | `jbeamFfbSolver.ts` / `jbeamFfb.wgsl` |
+| **4. Vulkan VRAM Sub-Allocator** | [`#deck=vram-suballoc&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=vram-suballoc&seed=42) | Disjoint free-list coalescing and two-sided `bufferImageGranularity` (`1 KB`, `4 KB`, `64 KB`) page-aliasing guard across `4,096` pages (`16 MB`) | `vramSuballocSolver.ts` / `vramSuballoc.wgsl` |
+| **5. Sparse Radon & 2D FFT Optics** | [`#deck=wave-tomography&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=wave-tomography&seed=42) | Accelerated SIRT + Tikhonov $H^1$ tomography stopping at the Morozov discrepancy floor, paired with unitary 2D Radix-2 FFT Gerchberg-Saxton phase retrieval | `waveTomographySolver.ts` / `waveTomography.wgsl` |
+| **6. Float32 Stagnation & 8-GPU Fleet** | [`#deck=float32-fleet&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=float32-fleet&seed=42) | IEEE-754 `binary32` sub-half-ULP stagnation ($\text{ULP}(288.15) = 2^{-15}\text{ K}$) vs. anomaly-shifted `float32`, paired with EASY-Backfill vs. FIFO `8`-GPU scheduling | `float32FleetSolver.ts` / `float32Fleet.wgsl` |
+| **7. Coupled Frame & Trace Inspector** | [`#deck=trace-inspector&seed=42`](https://zuhalsicimkaradavut.com/physdeck/#deck=trace-inspector&seed=42) | Coupled `2000 Hz` wheel-hub + `16 MB` VRAM loop plus universal replay of `physdeck.trace.v1` JSON, BeamNG `.jbeam` files, and GPU allocator traces | `coupledFrameSolver.ts` / `traceInspector.wgsl` |
+
+---
+
+## Repository Architecture
+
+```text
+physdeck/
+├── src/
+│   ├── index.ts          # Headless library & Web Component barrel (physdeck v1.2.0)
+│   ├── main.ts           # Thin (<50L) browser studio entrypoint
+│   ├── types.ts          # Frozen DeckId slugs, control schemas, and metric contracts
+│   ├── math/             # Deterministic Mulberry32 PRNG, Radix-2 2D FFT, Gershgorin, scalar/ULP
+│   ├── shaders/          # 7 standalone .wgsl compute kernels + WebGPU compilation validator
+│   ├── solvers/          # 7 zero-DOM deterministic TypeScript physics & systems solvers
+│   ├── parsers/          # physdeck.trace.v1 validator, .jbeam SJSON parser, Vulkan trace parser, #trace codec
+│   ├── render/           # Canvas2D field renderers, oscilloscopes, color maps, HiDPI sizing
+│   ├── decks/            # 7 thin interactive deck controllers + deck registry
+│   ├── ui/               # Studio shell, deck tabs, keyboard shortcuts, trace dropzone, PWA install
+│   ├── styles/           # Split tokens.css, layout.css, controls.css, and decks.css
+│   └── embed/            # <physdeck-trace-viewer> zero-dependency Shadow DOM Custom Element
+├── tests/                # 1:1 mirrored Vitest suite (math, shaders, solvers, parsers, decks, embed)
+├── examples/             # Runnable headless .jbeam audit, Vulkan granularity check, and HTML embed
+├── benchmarks/           # Deterministic steps/sec throughput benchmark across all 7 CPU solvers
+└── scripts/              # Apache-2.0 SPDX header + LF checker and example verification runner
+```
+
+See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the full subsystem dataflow diagram and extension guide.
+
+---
+
+## Build, Test, and Benchmark
+
+Requires **Node.js `>= 24.0.0`** and **npm `>= 11`**:
 
 ```bash
 npm ci
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run dev
+npm run lint           # Enforce 2-line Apache-2.0 SPDX headers, LF endings, and strict ESLint
+npm run typecheck      # Browser and Node TypeScript strict typecheck
+npm test               # Run 1:1 mirrored Vitest unit and integration suite
+npm run test:examples  # Execute headless Node examples and <physdeck-trace-viewer> HTML check
+npm run bench          # Measure deterministic steps/sec across all 7 CPU reference solvers
+npm run build          # Build static dist/ bundle with relative ./assets/ paths and offline sw.js
 ```
 
-## Scope and limits
+---
 
-- **2D interactive grid resolutions:** The browser simulations use compact 2D grids (`120x64` and `60x32` for D2Q9 lattice-Boltzmann flow, `128x72` for HPP lattice gas, `48x48` for Radon tomography, `64x64` for 2D FFT Fraunhofer optics, and `40x24` for the radiative-diffusion stencil) chosen to hold 60 FPS in a browser tab. They demonstrate the underlying discretization and rounding mechanisms rather than full 3D resolved continuum benchmarks; larger offline sweeps live in the linked source repositories.
-- **Linearized JBeam suspension and SJSON subset:** Deck 3 steps a 26-node double-wishbone corner and 36-spoke wheel hub, while Deck 7's `.jbeam` loader evaluates nodal Gershgorin eigenvalue ratios on JSON and SJSON-subset `nodes` and `beams` sections without nonlinear tire-ground contact or cross-file slot inheritance.
-- **WebGPU shader validation and deterministic CPU fallback:** On browsers with WebGPU enabled, PhysDeck probes the adapter and compiles all seven WGSL compute kernels at startup, while stepping the live 60 FPS interactive loop and Canvas2D plots through the seeded deterministic CPU solver so state hashes, single-step inspection, and headless test runs remain bit-reproducible everywhere, including browsers and mobile devices where WebGPU compute dispatch is absent.
+## Scope and Limits
 
-## License
+- **Diagnostic Resolution vs. Production Solvers:** PhysDeck uses 2D lattices (`120 x 64` D2Q9 LBM, `128 x 72` HPP gas, `48 x 48` Radon phantom, `64 x 64` Fraunhofer pupil) and reduced-order `2000 Hz` node-beam subgraphs so every frame steps in under `2 ms` on CPU fallback and replays smoothly inside any browser tab. It complements, rather than replaces, full 3D Navier-Stokes solvers, full-vehicle BeamNG contact/plasticity simulations, and hardware GPU profilers such as RenderDoc.
+- **URL Permalink Payload Cap:** `#trace=<base64url>` permalinks cap encoded hashes at `8 KB` so URLs paste reliably into GitHub PR comments and issue trackers; traces up to `4 MB` load locally via drag-and-drop, `Load Trace JSON`, or `<physdeck-trace-viewer>`.
+- **WebGPU Fallback Parity:** When `navigator.gpu` is unavailable (headless CI, mobile WebViews, or browsers with WebGPU disabled), PhysDeck compiles zero GPU pipelines and runs the deterministic TypeScript solvers onto Canvas2D with identical seed reproducibility.
 
-MIT License. See [LICENSE](LICENSE).
+---
+
+## License and Citation
+
+Licensed under the [Apache License, Version 2.0](./LICENSE) (see [`NOTICE`](./NOTICE)). Citation metadata is provided in [`CITATION.cff`](./CITATION.cff) (ORCID: `0009-0008-0228-3282`).

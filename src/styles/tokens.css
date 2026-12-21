@@ -1,0 +1,113 @@
+/* Copyright 2026 Zuhal Karadavut */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+:root {
+  color-scheme: light;
+  --bg: #faf8f5;
+  --card: #ffffff;
+  --subtle: #f3f1ec;
+  --ink: #18181b;
+  --muted: #52525b;
+  --border: #e4e4e7;
+  --teal: #0f766e;
+  --teal-hover: #0d665f;
+  --teal-soft: #f0fdfa;
+  --teal-border: #99f6e4;
+  --red: #c83e2b;
+  --red-soft: #fef2f2;
+  --red-border: #fecaca;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --amber-border: #fde68a;
+  --primary-bg: #0f766e;
+  --primary-hover: #0d665f;
+  --primary-fg: #ffffff;
+  --primary-border: #0f766e;
+  --font-serif: Georgia, "Source Serif 4", Cambria, serif;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1114;
+    --card: #15181e;
+    --subtle: #1c2028;
+    --ink: #e8e6e1;
+    --muted: #a1a6b0;
+    --border: #2a2e35;
+    --teal: #5eead4;
+    --teal-hover: #99f6e4;
+    --teal-soft: rgba(94, 234, 212, 0.1);
+    --teal-border: rgba(94, 234, 212, 0.36);
+    --red: #ff8a75;
+    --red-soft: rgba(255, 138, 117, 0.12);
+    --red-border: rgba(255, 138, 117, 0.38);
+    --amber: #f0b35c;
+    --amber-soft: rgba(240, 179, 92, 0.12);
+    --amber-border: rgba(240, 179, 92, 0.38);
+    --primary-bg: #115e59;
+    --primary-hover: #0f766e;
+    --primary-fg: #f0fdfa;
+    --primary-border: #2dd4bf;
+    --grid-dot: rgba(232, 230, 225, 0.065);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --card: #15181e;
+  --subtle: #1c2028;
+  --ink: #e8e6e1;
+  --muted: #a1a6b0;
+  --border: #2a2e35;
+  --teal: #5eead4;
+  --teal-hover: #99f6e4;
+  --teal-soft: rgba(94, 234, 212, 0.1);
+  --teal-border: rgba(94, 234, 212, 0.36);
+  --red: #ff8a75;
+  --red-soft: rgba(255, 138, 117, 0.12);
+  --red-border: rgba(255, 138, 117, 0.38);
+  --amber: #f0b35c;
+  --amber-soft: rgba(240, 179, 92, 0.12);
+  --amber-border: rgba(240, 179, 92, 0.38);
+  --primary-bg: #115e59;
+  --primary-hover: #0f766e;
+  --primary-fg: #f0fdfa;
+  --primary-border: #2dd4bf;
+  --grid-dot: rgba(232, 230, 225, 0.065);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--grid-dot, rgba(24, 24, 27, 0.085)) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+a {
+  color: var(--teal);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.btn[hidden],
+[hidden] {
+  display: none;
+}

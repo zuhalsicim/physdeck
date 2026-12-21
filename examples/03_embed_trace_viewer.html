@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PhysDeck Embedded Trace Viewer Example</title>
+    <style>
+      body {
+        margin: 24px auto;
+        max-width: 960px;
+        padding: 0 16px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #faf8f5;
+        color: #18181b;
+      }
+      .stack {
+        display: grid;
+        gap: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Embed &lt;physdeck-trace-viewer&gt; in Any Documentation Page</h1>
+    <div class="stack">
+      <physdeck-trace-viewer id="preset-viewer" preset="beamng-hub" show-repaired="true"></physdeck-trace-viewer>
+
+      <physdeck-trace-viewer id="inline-json-viewer" show-repaired="true">
+        <script type="application/json">
+          {
+            "schema": "physdeck.trace.v1",
+            "source": "invaria",
+            "version": "1.2.0",
+            "title": "1D Finite-Volume Thermal Conservation Gate",
+            "gateName": "physics.thermal_conservation",
+            "verdict": "FAIL",
+            "summary": "Quantized surrogate drifts 4.2% above steady-state boundary flux balance.",
+            "frames": [
+              {
+                "step": 0,
+                "label": "Channel stations x/L",
+                "values": [300.0, 314.8, 321.4, 316.2, 300.0],
+                "reference": [300.0, 309.5, 312.0, 309.5, 300.0],
+                "defect": 0.042
+              }
+            ]
+          }
+        </script>
+      </physdeck-trace-viewer>
+    </div>
+
+    <script type="module">
+      import { registerPhysDeckTraceViewer } from "../src/embed/index.ts";
+      registerPhysDeckTraceViewer();
+    </script>
+  </body>
+</html>

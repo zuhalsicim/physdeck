@@ -1,3 +1,6 @@
+// Copyright 2026 Zuhal Karadavut
+// SPDX-License-Identifier: Apache-2.0
+
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
@@ -27,11 +30,17 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ["tests/**/*.ts", "*.config.{js,ts}"],
+    files: [
+      "tests/**/*.ts",
+      "examples/**/*.ts",
+      "benchmarks/**/*.ts",
+      "scripts/**/*.{js,mjs,ts}",
+      "*.config.{js,ts}",
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
-    files: ["**/*.js"],
+    files: ["**/*.{js,mjs}"],
     extends: [tseslint.configs.disableTypeChecked],
   },
 );
