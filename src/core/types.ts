@@ -61,7 +61,8 @@ export type DeckId =
   | "jbeam-ffb"
   | "vram-suballoc"
   | "wave-tomography"
-  | "float32-fleet";
+  | "float32-fleet"
+  | "trace-inspector";
 
 export interface SimulationDeck<S = unknown> {
   readonly id: DeckId;

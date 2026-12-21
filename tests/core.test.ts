@@ -132,7 +132,10 @@ describe("DeterministicRng and Permalink encoding", () => {
       expect((guideHow?.textContent ?? "").length).toBeGreaterThan(20);
       expect((guideWatch?.textContent ?? "").length).toBeGreaterThan(20);
 
-      // Keyboard shortcut '5' switches to Deck 5 (Wave Optics & Tomography)
+      // Keyboard shortcut '7' switches to Deck 7, then '5' switches to Deck 5
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "7", bubbles: true }));
+      expect(window.location.hash).toContain("deck=trace-inspector");
+
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "5", bubbles: true }));
       expect(window.location.hash).toContain("deck=wave-tomography");
 
@@ -199,7 +202,8 @@ describe("DeterministicRng and Permalink encoding", () => {
       const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
       exportBtn?.click();
       await Promise.resolve();
-      expect(copiedClipboard).toContain('"version": "1.0.3"');
+      expect(copiedClipboard).toContain('"version": "1.1.0"');
+      expect(copiedClipboard).toContain('"schema": "physdeck.trace.v1"');
       expect(topbarToast?.textContent).toBe("JSON telemetry downloaded & copied");
     } finally {
       controller.dispose();
@@ -328,7 +332,7 @@ describe("DeterministicRng and Permalink encoding", () => {
         ALL_DECKS.map((d) => d.wgslComputeSource),
       );
       expect(okReport.webgpuAvailable).toBe(true);
-      expect(okReport.wgslValidatedDecks).toBe(6);
+      expect(okReport.wgslValidatedDecks).toBe(7);
       expect(okReport.adapterLabel).toBe("MOCKGPU (rdna3)");
       expect(destroyOkDevice).toHaveBeenCalledTimes(1);
     } finally {

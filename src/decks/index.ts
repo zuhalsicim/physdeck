@@ -2,6 +2,7 @@ import type { DeckId, SimulationDeck } from "../core/types.ts";
 import { automataGasDeck } from "./automataGas.ts";
 import { float32FleetDeck } from "./float32Fleet.ts";
 import { jbeamFfbDeck } from "./jbeamFfb.ts";
+import { traceInspectorDeck } from "./traceInspector.ts";
 import { vramSuballocDeck } from "./vramSuballoc.ts";
 import { waveTomographyDeck } from "./waveTomography.ts";
 import { windTunnelDeck } from "./windTunnel.ts";
@@ -13,6 +14,7 @@ export const ALL_DECKS: readonly SimulationDeck[] = [
   vramSuballocDeck,
   waveTomographyDeck,
   float32FleetDeck,
+  traceInspectorDeck,
 ];
 
 export function getDeckById(id: DeckId): SimulationDeck {

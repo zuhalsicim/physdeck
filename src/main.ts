@@ -1,8 +1,30 @@
 import "./styles.css";
-import { decodePermalinkHash, encodePermalinkHash } from "./core/permalink.ts";
-import type { DeckControl, DeckId, DeckParams, SimulationDeck } from "./core/types.ts";
+import {
+  MAX_PERMALINK_HASH_CHARS,
+  decodePermalinkHash,
+  encodePermalinkHash,
+} from "./core/permalink.ts";
+import {
+  buildPhysDeckExportSnapshot,
+  decodeTracePermalinkParam,
+  encodeTracePermalinkParam,
+  parseTraceInput,
+  type TraceParseSuccess,
+} from "./core/traceFormat.ts";
+import {
+  boolParam,
+  type DeckControl,
+  type DeckId,
+  type DeckParams,
+  type SimulationDeck,
+} from "./core/types.ts";
 import { probeWebGpuAndCompileShaders } from "./core/webgpu.ts";
 import { ALL_DECKS, getDeckById } from "./decks/index.ts";
+import {
+  applyParsedTraceToInspectorState,
+  getInspectorActiveTrace,
+  type TraceInspectorState,
+} from "./decks/traceInspector.ts";
 
 function escapeHtml(raw: string): string {
   return raw
@@ -10,6 +32,22 @@ function escapeHtml(raw: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function readBlobText(blob: Blob): Promise<string> {
+  if (typeof blob.text === "function") {
+    return blob.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (): void => {
+      resolve(typeof reader.result === "string" ? reader.result : "");
+    };
+    reader.onerror = (): void => {
+      reject(new Error("Unable to read trace blob"));
+    };
+    reader.readAsText(blob);
+  });
 }
 
 function sanitizeParamsForControls(
@@ -51,6 +89,9 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function repoUrl(repoLabel: string): string {
+  if (repoLabel === "float32-explorable") {
+    return "https://zuhalsicimkaradavut.com/float32/";
+  }
   if (repoLabel.startsWith("Scientia-finita/")) {
     return `https://github.com/${repoLabel}`;
   }
@@ -117,6 +158,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     initial.params,
   );
   let activeState: unknown = activeDeck.createState(activeSeed, activeParams);
+  let activeTraceB64: string | null = null;
+  let activeExternalParsed: TraceParseSuccess | null = null;
   let isRunning = true;
   let stepCount = 0;
   let isPointerDown = false;
@@ -143,14 +186,22 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
         </div>
         <div class="topbar-main">
           <div class="brand-group">
-            <h1>Six Interactive Physical and Systems Simulations</h1>
-            <p class="brand-lede">Switch between six real-time browser simulations with keys 1 to 6, Space to pause, S to single-step, and R to reset.</p>
+            <h1>Seven Interactive Physical and Systems Simulations</h1>
+            <p class="brand-lede">Switch between seven real-time browser simulations with keys 1 to 7, Space to pause, S to single-step, and R to reset.</p>
           </div>
           <div class="hud-strip">
             <span id="gpu-badge" class="badge badge-gpu">Probing WebGPU...</span>
             <span id="fps-badge" class="badge">60 FPS | 0.00 ms/step</span>
             <span id="step-badge" class="badge">Step 0</span>
             <button id="share-btn" class="btn btn-primary" type="button">Copy permalink</button>
+            <button id="load-trace-btn" class="btn" type="button">Load Trace JSON</button>
+            <input
+              id="trace-file-input"
+              type="file"
+              accept=".json,.jbeam,application/json"
+              aria-label="Load trace JSON or JBeam file"
+              hidden
+            />
             <button id="export-btn" class="btn" type="button">Export JSON</button>
             <div id="toast-msg" class="toast" role="status" aria-live="polite"></div>
           </div>
@@ -214,15 +265,31 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
             <div id="controls-list" class="controls-list"></div>
           </div>
         </aside>
-        <details class="inspector-card">
-          <summary>Governing equation &amp; WebGPU WGSL kernel</summary>
-          <div id="invariant-formula" class="invariant-line"></div>
-          <pre id="wgsl-source" class="wgsl-pre"></pre>
-        </details>
+        <div class="inspector-stack">
+          <section class="integration-card" aria-label="Integrate into your stack">
+            <div class="integration-head">
+              <span class="integration-eyebrow">Integrate into your stack (3-line drop-in)</span>
+              <div class="integration-tabs" role="tablist" aria-label="Target stack">
+                <button type="button" class="integration-tab active" data-stack="python">Python / PyTorch / JAX / Warp</button>
+                <button type="button" class="integration-tab" data-stack="jbeam">BeamNG / Sim-Racing (.jbeam)</button>
+                <button type="button" class="integration-tab" data-stack="vulkan">Vulkan / Rust / C++20</button>
+                <button type="button" class="integration-tab" data-stack="ci">CI PR Permalink (#trace=)</button>
+              </div>
+              <button id="copy-stack-btn" class="btn btn-quiet" type="button">Copy snippet</button>
+            </div>
+            <pre id="integration-snippet" class="integration-pre"></pre>
+          </section>
+          <details class="inspector-card">
+            <summary>Governing equation &amp; WebGPU WGSL kernel</summary>
+            <div id="invariant-formula" class="invariant-line"></div>
+            <pre id="wgsl-source" class="wgsl-pre"></pre>
+          </details>
+        </div>
       </main>
     </div>
   `;
 
+  const studioShell = root.querySelector<HTMLElement>(".studio-shell");
   const installBtn = root.querySelector<HTMLButtonElement>("#install-btn");
   const themeBtn = root.querySelector<HTMLButtonElement>("#theme-btn");
   const gpuBadge = root.querySelector<HTMLElement>("#gpu-badge");
@@ -238,6 +305,9 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   const metricsEl = root.querySelector<HTMLElement>("#metrics-grid");
   const invariantEl = root.querySelector<HTMLElement>("#invariant-formula");
   const wgslEl = root.querySelector<HTMLElement>("#wgsl-source");
+  const integrationSnippetEl = root.querySelector<HTMLElement>("#integration-snippet");
+  const copyStackBtn = root.querySelector<HTMLButtonElement>("#copy-stack-btn");
+  const stackTabBtns = root.querySelectorAll<HTMLButtonElement>(".integration-tab");
   const playBtn = root.querySelector<HTMLButtonElement>("#play-btn");
   const stepBtn = root.querySelector<HTMLButtonElement>("#step-btn");
   const resetBtn = root.querySelector<HTMLButtonElement>("#reset-btn");
@@ -247,10 +317,13 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   const presetsRow = root.querySelector<HTMLElement>("#presets-row");
   const controlsList = root.querySelector<HTMLElement>("#controls-list");
   const shareBtn = root.querySelector<HTMLButtonElement>("#share-btn");
+  const loadTraceBtn = root.querySelector<HTMLButtonElement>("#load-trace-btn");
+  const traceFileInput = root.querySelector<HTMLInputElement>("#trace-file-input");
   const exportBtn = root.querySelector<HTMLButtonElement>("#export-btn");
   const toastEl = root.querySelector<HTMLElement>("#toast-msg");
 
   if (
+    !studioShell ||
     !installBtn ||
     !themeBtn ||
     !gpuBadge ||
@@ -266,6 +339,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     !metricsEl ||
     !invariantEl ||
     !wgslEl ||
+    !integrationSnippetEl ||
+    !copyStackBtn ||
     !playBtn ||
     !stepBtn ||
     !resetBtn ||
@@ -275,6 +350,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     !presetsRow ||
     !controlsList ||
     !shareBtn ||
+    !loadTraceBtn ||
+    !traceFileInput ||
     !exportBtn ||
     !toastEl
   ) {
@@ -293,6 +370,70 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   };
 
   syncThemeButton();
+
+  const STACK_SNIPPETS = {
+    python: [
+      "# Drop onto PyTorch, JAX, NVIDIA Warp (__dlpack__), xarray, or Arrow:",
+      "import invaria",
+      'rep = invaria.check("physics.thermal_conservation", q_in=inflow, q_out=outflow)',
+      'rep.to_physdeck_trace("failure_trace.json")  # or print(rep.to_physdeck_permalink())',
+    ].join("\n"),
+    jbeam: [
+      "// 1. Drag any .jbeam vehicle file directly onto this browser window (Deck 7), or",
+      "// 2. Gate 2000 Hz coupled Verlet stability & >35 Hz FFB rattle headless in CI:",
+      'rep = invaria.check("physics.jbeam_2000hz_stability", dt_s=0.0005, nodes=nodes, beams=beams)',
+      "assert not rep.verdict.is_blocking, rep.to_physdeck_permalink()",
+    ].join("\n"),
+    vulkan: [
+      '// C11 / C++20 (#include "vericore.h") or Rust (0 crates.io deps, 57 Lean 4 theorems):',
+      "use vericore::gpu_alloc::{ResourceKind, SubAllocator};",
+      "let mut heap = SubAllocator::new(16 * 1024 * 1024, dev_limits.buffer_image_granularity)?;",
+      "let tex = heap.alloc(size, align, ResourceKind::Optimal)?; // Or drop JSON trace here",
+    ].join("\n"),
+    ci: [
+      "# Emit a zero-server visual replay URL inside GitHub Actions / PR comments:",
+      'import base64, json; trace = {"schema": "physdeck.trace.v1", "source": "ci", "version": "1.1.0",',
+      '  "title": "Rollout drift", "gateName": "sim.energy", "verdict": "FAIL", "summary": "Drift > 1e-3",',
+      '  "frames": [{"step": 0, "label": "t=0", "values": [1.0, 1.04], "reference": [1.0, 1.0]}]}',
+      'b64 = base64.urlsafe_b64encode(json.dumps(trace).encode()).decode().rstrip("=")',
+      'print(f"https://zuhalsicimkaradavut.com/physdeck/#trace={b64}")',
+    ].join("\n"),
+  } as const;
+
+  let activeStackKey: keyof typeof STACK_SNIPPETS = "python";
+  const renderStackSnippet = (): void => {
+    integrationSnippetEl.textContent = STACK_SNIPPETS[activeStackKey];
+    for (const btn of stackTabBtns) {
+      const isSelected = btn.dataset.stack === activeStackKey;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+    }
+  };
+  renderStackSnippet();
+
+  for (const btn of stackTabBtns) {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.stack;
+      if (key === "python" || key === "jbeam" || key === "vulkan" || key === "ci") {
+        activeStackKey = key;
+        renderStackSnippet();
+      }
+    });
+  }
+
+  copyStackBtn.addEventListener("click", () => {
+    const text = integrationSnippetEl.textContent;
+    if ("clipboard" in navigator && typeof navigator.clipboard.writeText === "function") {
+      void navigator.clipboard.writeText(text).then(
+        () => {
+          toastEl.textContent = "Integration snippet copied";
+        },
+        () => {
+          toastEl.textContent = "Copy failed";
+        },
+      );
+    }
+  });
 
   themeBtn.addEventListener("click", () => {
     const nextTheme = resolveEffectiveTheme() === "dark" ? "light" : "dark";
@@ -319,7 +460,12 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   };
 
   const syncUrlHash = (): void => {
-    const hash = encodePermalinkHash(activeDeck.id, activeSeed, activeParams);
+    const hash = encodePermalinkHash(
+      activeDeck.id,
+      activeSeed,
+      activeParams,
+      activeTraceB64 ?? undefined,
+    );
     window.history.replaceState(null, "", hash);
   };
 
@@ -398,6 +544,10 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
         }
         select.addEventListener("change", () => {
           activeParams[ctrl.key] = select.value;
+          if (activeDeck.id === "trace-inspector" && ctrl.key === "traceSource") {
+            activeTraceB64 = null;
+            activeExternalParsed = null;
+          }
           syncUrlHash();
           if (!isRunning) {
             activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
@@ -470,6 +620,13 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       btn.addEventListener("click", () => {
         const wasAutoPaused = activeDeck.isAutoPaused?.(activeState) === true;
         activeDeck.applyAction?.(activeState, action.id, activeParams);
+        if (
+          activeDeck.id === "trace-inspector" &&
+          !(activeState as TraceInspectorState).hasExternalTrace
+        ) {
+          activeTraceB64 = null;
+          activeExternalParsed = null;
+        }
         if (wasAutoPaused && activeDeck.isAutoPaused?.(activeState) !== true && !isRunning) {
           isRunning = true;
           syncPlayButtonLabel();
@@ -490,6 +647,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       btn.textContent = preset.label;
       btn.dataset.presetId = preset.id;
       btn.addEventListener("click", () => {
+        activeTraceB64 = null;
+        activeExternalParsed = null;
         activeParams = { ...activeDeck.defaultParams(), ...preset.params };
         activeState = activeDeck.createState(activeSeed, activeParams);
         stepCount = 0;
@@ -508,6 +667,8 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
 
   const switchDeck = (id: DeckId): void => {
     isPointerDown = false;
+    activeTraceB64 = null;
+    activeExternalParsed = null;
     activeDeck = getDeckById(id);
     activeParams = { ...activeDeck.defaultParams() };
     activeState = activeDeck.createState(activeSeed, activeParams);
@@ -516,6 +677,58 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     syncUrlHash();
     rebuildDeckUi();
     activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+  };
+
+  const loadParsedTraceIntoInspector = (
+    parsed: TraceParseSuccess,
+    preferredB64?: string,
+  ): boolean => {
+    isPointerDown = false;
+    const preserveShowRepaired =
+      activeDeck.id === "trace-inspector"
+        ? boolParam(activeParams, "showRepaired", true)
+        : true;
+    activeDeck = getDeckById("trace-inspector");
+    activeParams = {
+      ...activeDeck.defaultParams(),
+      showRepaired: preserveShowRepaired,
+    };
+    activeState = activeDeck.createState(activeSeed, activeParams);
+    applyParsedTraceToInspectorState(activeState as TraceInspectorState, parsed);
+    activeExternalParsed = parsed;
+
+    const candidateB64 = preferredB64 ?? encodeTracePermalinkParam(parsed.compactJson);
+    if (
+      candidateB64 !== null &&
+      encodePermalinkHash("trace-inspector", activeSeed, activeParams, candidateB64).includes(
+        "trace=",
+      )
+    ) {
+      activeTraceB64 = candidateB64;
+    } else {
+      activeTraceB64 = null;
+    }
+
+    stepCount = 0;
+    stepBadge.textContent = "Step 0";
+    syncUrlHash();
+    rebuildDeckUi();
+    activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+    return activeTraceB64 !== null;
+  };
+
+  const ingestExternalTraceText = (rawText: string): void => {
+    const parsed = parseTraceInput(rawText);
+    if (!parsed.ok) {
+      showToast(`Invalid trace JSON: ${parsed.error}`);
+      return;
+    }
+    const inUrl = loadParsedTraceIntoInspector(parsed);
+    showToast(
+      inUrl
+        ? "Trace loaded into Deck 7"
+        : "Trace loaded locally (permalink omitted above 8 KB)",
+    );
   };
 
   const togglePlayPause = (): void => {
@@ -544,6 +757,12 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
   const triggerReset = (): void => {
     isPointerDown = false;
     activeState = activeDeck.createState(activeSeed, activeParams);
+    if (activeDeck.id === "trace-inspector" && activeExternalParsed !== null) {
+      applyParsedTraceToInspectorState(
+        activeState as TraceInspectorState,
+        activeExternalParsed,
+      );
+    }
     stepCount = 0;
     stepBadge.textContent = "Step 0";
     activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
@@ -568,6 +787,12 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       activeSeed = parsed >>> 0;
       seedInput.value = String(activeSeed);
       activeState = activeDeck.createState(activeSeed, activeParams);
+      if (activeDeck.id === "trace-inspector" && activeExternalParsed !== null) {
+        applyParsedTraceToInspectorState(
+          activeState as TraceInspectorState,
+          activeExternalParsed,
+        );
+      }
       stepCount = 0;
       stepBadge.textContent = "Step 0";
       syncUrlHash();
@@ -595,18 +820,79 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     }
   });
 
+  loadTraceBtn.addEventListener("click", () => {
+    traceFileInput.click();
+  });
+
+  traceFileInput.addEventListener("change", () => {
+    const selected = traceFileInput.files?.[0];
+    traceFileInput.value = "";
+    if (selected === undefined) {
+      return;
+    }
+    void readBlobText(selected).then(
+      (txt) => {
+        ingestExternalTraceText(txt);
+      },
+      () => {
+        showToast("Unable to read selected trace file");
+      },
+    );
+  });
+
+  const onDragOver = (ev: DragEvent): void => {
+    ev.preventDefault();
+    studioShell.classList.add("drag-over");
+  };
+  const onDragLeave = (ev: DragEvent): void => {
+    const next = ev.relatedTarget;
+    if (next === null || !(next instanceof Node) || !root.contains(next)) {
+      studioShell.classList.remove("drag-over");
+    }
+  };
+  const onDrop = (ev: DragEvent): void => {
+    ev.preventDefault();
+    studioShell.classList.remove("drag-over");
+    const droppedFile = ev.dataTransfer?.files[0];
+    if (droppedFile !== undefined) {
+      void readBlobText(droppedFile).then(
+        (txt) => {
+          ingestExternalTraceText(txt);
+        },
+        () => {
+          showToast("Unable to read dropped trace file");
+        },
+      );
+      return;
+    }
+    const rawJson =
+      ev.dataTransfer?.getData("application/json") ??
+      ev.dataTransfer?.getData("text/plain") ??
+      "";
+    if (rawJson.trim().length > 0) {
+      ingestExternalTraceText(rawJson);
+    }
+  };
+
+  root.addEventListener("dragenter", onDragOver);
+  root.addEventListener("dragover", onDragOver);
+  root.addEventListener("dragleave", onDragLeave);
+  root.addEventListener("drop", onDrop);
+
   exportBtn.addEventListener("click", () => {
-    const snapshot = {
-      name: "PhysDeck",
-      version: "1.0.3",
+    const activeTrace =
+      activeDeck.id === "trace-inspector"
+        ? getInspectorActiveTrace(activeState as TraceInspectorState, activeParams)
+        : undefined;
+    const snapshot = buildPhysDeckExportSnapshot({
       deckId: activeDeck.id,
       title: activeDeck.title,
       seed: activeSeed,
       stepCount,
       params: activeParams,
       metrics: activeDeck.getMetrics(activeState, activeParams),
-      exportedAt: new Date().toISOString(),
-    };
+      ...(activeTrace !== undefined ? { activeTrace } : {}),
+    });
     const jsonText = JSON.stringify(snapshot, null, 2);
 
     const isJsdom =
@@ -723,7 +1009,7 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       return;
     }
 
-    if (ev.key >= "1" && ev.key <= "6") {
+    if (ev.key >= "1" && ev.key <= "7") {
       const idx = Number(ev.key) - 1;
       const deck = ALL_DECKS[idx];
       if (deck !== undefined) {
@@ -773,8 +1059,26 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
     },
   );
 
-  rebuildDeckUi();
-  activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+  if (initial.traceParam !== undefined) {
+    const startupParsed = decodeTracePermalinkParam(initial.traceParam);
+    if (startupParsed.ok) {
+      loadParsedTraceIntoInspector(
+        startupParsed,
+        initial.traceParam.length <= MAX_PERMALINK_HASH_CHARS
+          ? initial.traceParam
+          : undefined,
+      );
+    } else {
+      activeTraceB64 = null;
+      syncUrlHash();
+      rebuildDeckUi();
+      activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+      showToast("Invalid trace permalink ignored");
+    }
+  } else {
+    rebuildDeckUi();
+    activeDeck.render(ctx, canvas.width, canvas.height, activeState, activeParams);
+  }
 
   let lastFrameTs = performance.now();
   let smoothedComputeMs = 0.6;
@@ -825,6 +1129,10 @@ export function bootstrapStudio(root: HTMLElement): StudioController {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.removeEventListener("appinstalled", onAppInstalled);
+      root.removeEventListener("dragenter", onDragOver);
+      root.removeEventListener("dragover", onDragOver);
+      root.removeEventListener("dragleave", onDragLeave);
+      root.removeEventListener("drop", onDrop);
     },
   };
 }

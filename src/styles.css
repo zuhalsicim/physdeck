@@ -85,10 +85,22 @@ body {
   padding: 0;
   max-width: 100%;
   overflow-x: hidden;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--grid-dot, rgba(24, 24, 27, 0.085)) 1px, transparent 1px);
+  background-size: 22px 22px;
   color: var(--ink);
   font-family: var(--font-sans);
   min-height: 100vh;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --grid-dot: rgba(232, 230, 225, 0.065);
+  }
+}
+
+:root[data-theme="dark"] {
+  --grid-dot: rgba(232, 230, 225, 0.065);
 }
 
 a {
@@ -109,12 +121,18 @@ a:hover {
   min-width: 0;
 }
 
+.studio-shell.drag-over {
+  outline: 2px dashed var(--teal);
+  outline-offset: -4px;
+}
+
 .topbar {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px 20px;
   background: var(--bg);
+  border-top: 2px solid var(--teal);
   border-bottom: 1px solid var(--border);
   min-width: 0;
 }
@@ -217,7 +235,7 @@ a:hover {
 
 .badge {
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--subtle);
   border: 1px solid var(--border);
   color: var(--muted);
@@ -260,14 +278,16 @@ a:hover {
 
 .deck-tab {
   appearance: none;
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted);
-  padding: 6px 12px;
-  border-radius: 7px;
-  font-size: 0.8rem;
+  padding: 6px 11px;
+  border-radius: 3px;
+  font-size: 0.76rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
@@ -308,7 +328,7 @@ a:hover {
 .stage-header {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 9px 13px;
   min-width: 0;
 }
@@ -377,7 +397,7 @@ a:hover {
 .guide-item {
   background: var(--subtle);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 7px 11px;
   font-family: var(--font-sans);
   font-size: 0.78rem;
@@ -388,9 +408,11 @@ a:hover {
 
 .guide-heading {
   display: block;
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--teal);
   margin-bottom: 2px;
 }
@@ -406,9 +428,33 @@ a:hover {
   align-items: center;
   background: #10131a;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 4px;
   overflow: hidden;
   min-width: 0;
+}
+
+.canvas-card::before,
+.canvas-card::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: rgba(94, 234, 212, 0.55);
+  border-style: solid;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.canvas-card::before {
+  top: 7px;
+  left: 7px;
+  border-width: 1.5px 0 0 1.5px;
+}
+
+.canvas-card::after {
+  bottom: 7px;
+  right: 7px;
+  border-width: 0 1.5px 1.5px 0;
 }
 
 .sim-canvas {
@@ -440,7 +486,7 @@ a:hover {
 .metric-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 7px 11px;
   min-width: 0;
 }
@@ -478,13 +524,83 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.inspector-card {
+.inspector-stack {
   grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inspector-card,
+.integration-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 9px 13px;
   min-width: 0;
+}
+
+.integration-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 7px;
+}
+
+.integration-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.integration-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.integration-tab {
+  appearance: none;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.integration-tab:hover {
+  border-color: var(--teal);
+  color: var(--ink);
+}
+
+.integration-tab.active {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.integration-pre {
+  margin: 0;
+  padding: 9px 11px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.73rem;
+  line-height: 1.48;
+  color: var(--ink);
+  overflow-x: auto;
 }
 
 .inspector-card summary {
@@ -529,7 +645,7 @@ a:hover {
   grid-area: sidebar;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 4px;
   padding: 12px 13px;
   display: flex;
   flex-direction: column;
@@ -553,7 +669,7 @@ a:hover {
   background: var(--bg);
   color: var(--ink);
   padding: 5px 10px;
-  border-radius: 7px;
+  border-radius: 3px;
   font-size: 0.77rem;
   font-weight: 600;
   cursor: pointer;
@@ -625,9 +741,11 @@ a:hover {
 }
 
 .section-title {
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
   color: var(--muted);
   margin: 0 0 6px 0;
 }
