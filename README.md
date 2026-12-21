@@ -1,6 +1,6 @@
 # PhysDeck (`v1.2.0`)
 
-PhysDeck is an interactive browser studio, headless TypeScript solver and parser library, and `<physdeck-trace-viewer>` Web Component for inspecting physical and systems invariants in real time. It pairs seven WebGPU WGSL compute kernels with deterministic CPU solvers so simulation failures from CI, `.jbeam` vehicle files, and Vulkan sub-allocator traces replay side-by-side against their repaired fallbacks without a backend server.
+PhysDeck is an interactive browser studio, headless TypeScript solver and parser library, and `<physdeck-trace-viewer>` Web Component for inspecting physical and systems invariants in real time. It ships seven WGSL compute kernels next to deterministic CPU solvers; the kernels are only compile-checked through WebGPU, while every simulation step runs on the CPU solvers, so simulation failures from CI, `.jbeam` vehicle files, and Vulkan sub-allocator traces replay side-by-side against their repaired fallbacks without a backend server.
 
 - **Live Web Studio (0-second open):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
 - **Hugging Face Space:** [https://huggingface.co/spaces/ZuhalSicim/physdeck](https://huggingface.co/spaces/ZuhalSicim/physdeck)
@@ -66,7 +66,7 @@ print("https://zuhalsicimkaradavut.com/physdeck/#trace=" + base64.urlsafe_b64enc
 
 ## Seven Interactive Simulations
 
-Every simulation accepts deterministic `#deck=<slug>&seed=<uint32>` deep-links and exposes both its governing relation and its WebGPU WGSL compute kernel directly in the studio inspector.
+Every simulation accepts deterministic `#deck=<slug>&seed=<uint32>` deep-links and exposes both its governing relation and its WGSL compute kernel (compile-checked, not dispatched) directly in the studio inspector.
 
 | Deck | Slug & Live Deep-Link | Governing Relation & Failure Mode | Solver & WGSL Kernel |
 | :--- | :--- | :--- | :--- |
@@ -127,7 +127,7 @@ npm run build          # Build static dist/ bundle with relative ./assets/ paths
 
 - **Diagnostic Resolution vs. Production Solvers:** PhysDeck uses 2D lattices (`120 x 64` D2Q9 LBM, `128 x 72` HPP gas, `48 x 48` Radon phantom, `64 x 64` Fraunhofer pupil) and reduced-order `2000 Hz` node-beam subgraphs so every frame steps in under `2 ms` on CPU fallback and replays smoothly inside any browser tab. It complements, rather than replaces, full 3D Navier-Stokes solvers, full-vehicle BeamNG contact/plasticity simulations, and hardware GPU profilers such as RenderDoc.
 - **URL Permalink Payload Cap:** `#trace=<base64url>` permalinks cap encoded hashes at `8 KB` so URLs paste reliably into GitHub PR comments and issue trackers; traces up to `4 MB` load locally via drag-and-drop, `Load Trace JSON`, or `<physdeck-trace-viewer>`.
-- **WebGPU Fallback Parity:** When `navigator.gpu` is unavailable (headless CI, mobile WebViews, or browsers with WebGPU disabled), PhysDeck compiles zero GPU pipelines and runs the deterministic TypeScript solvers onto Canvas2D with identical seed reproducibility.
+- **WebGPU Is a Compile Check, Not an Execution Path:** When `navigator.gpu` is available, the studio compiles each deck's WGSL kernel (`createShaderModule` plus `getCompilationInfo`) and the header badge reads "N WGSL kernels compile · simulation runs on CPU". No compute pipeline is created and nothing is dispatched; every deck is stepped by the deterministic TypeScript solvers on the CPU and drawn on Canvas2D, with or without WebGPU, so results and seed reproducibility do not depend on the GPU. When `navigator.gpu` is unavailable (headless CI, mobile WebViews, or browsers with WebGPU disabled) the kernels are not compiled and the badge reads "CPU Fallback". Running the kernels on the GPU is not implemented.
 
 ---
 
