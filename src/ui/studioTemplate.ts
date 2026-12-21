@@ -115,7 +115,7 @@ export const STUDIO_SHELL_HTML = `
           <pre id="integration-snippet" class="integration-pre"></pre>
         </section>
         <details class="inspector-card">
-          <summary>Governing equation &amp; WebGPU WGSL kernel</summary>
+          <summary>Governing equation &amp; WGSL kernel (compiled, not dispatched)</summary>
           <div id="invariant-formula" class="invariant-line"></div>
           <pre id="wgsl-source" class="wgsl-pre"></pre>
         </details>

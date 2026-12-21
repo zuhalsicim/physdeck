@@ -101,6 +101,9 @@ export interface GpuCapabilityReport {
  * Probes WebGPU adapter availability and compiles each WGSL compute shader
  * when an adapter is present, falling back cleanly to deterministic CPU + Canvas2D
  * on browsers or headless environments without WebGPU.
+ *
+ * Compilation only validates the kernels: no compute pipeline is created and nothing
+ * is dispatched. Every simulation step runs on the CPU solvers in `src/solvers`.
  */
 export async function probeWebGpuAndCompileShaders(
   wgslShaders: readonly string[] = ALL_WGSL_SHADERS,
@@ -157,7 +160,7 @@ export async function probeWebGpuAndCompileShaders(
         webgpuAvailable: true,
         adapterLabel: `${vendor}${arch}`,
         wgslValidatedDecks: compiled,
-        modeLabel: `WebGPU Active (${compiled} WGSL kernels ready)`,
+        modeLabel: `${compiled} WGSL kernels compile · simulation runs on CPU`,
       };
     } finally {
       device.destroy();

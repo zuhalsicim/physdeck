@@ -46,7 +46,7 @@ flowchart LR
 `parseTraceInput(rawText)` in `src/parsers/traceValidator.ts` auto-detects three input formats without throwing uncaught exceptions on malformed payloads:
 
 1. **`physdeck.trace.v1` JSON envelopes** emitted by Python `invaria`, Rust/C `vericore`, CI scripts, or PhysDeck's `Export JSON` button (`schema`, `source`, `version`, `gateName`, `verdict`, `summary`, `frames`, optional `metrics`).
-2. **Raw BeamNG `.jbeam` JSON or SJSON-subset vehicle files** (supporting `//` and `/* */` comments, unquoted keys, modifier rows, optional commas, and `FLT_MAX`), computing nodal Gershgorin ratios $r_i = \Delta t^2 \sum_j (2 k_{ij} / m_i)$ against the 2000 Hz explicit Verlet stability limit ($r_i \le 2.0$) alongside repaired spoke stiffnesses.
+2. **Raw BeamNG `.jbeam` JSON or SJSON-subset vehicle files** (supporting `//` and `/* */` comments, unquoted keys, modifier rows, optional commas, and `FLT_MAX`), computing nodal Gershgorin ratios $r_i = \Delta t^2 \sum_j (2 k_{ij} / m_i)$ against a conservative 2000 Hz audit bound ($r_i \le 2.0$, stricter than the explicit Verlet limit $r_i < 4$; see README Scope and Limits) alongside repaired spoke stiffnesses.
 3. **Vulkan GPU sub-allocator operation traces** (`capacity`, `granularity`, `ops`), comparing naive 256-byte linear/optimal placement against a two-sided `bufferImageGranularity` page guard.
 
 Payloads whose compact UTF-8 base64url representation fits within 8 KB encode into `#trace=<base64url>` URL hashes for zero-server CI failure permalinks. Any application or documentation page can also render traces inline by calling `registerPhysDeckTraceViewer()` from `physdeck/embed` and placing `<physdeck-trace-viewer>` with a `preset`, `trace`, or `<script type="application/json">` child.

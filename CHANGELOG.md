@@ -2,6 +2,12 @@
 
 All notable changes to PhysDeck are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Header badge now reads "N WGSL kernels compile · simulation runs on CPU" instead of "WebGPU Active (N WGSL kernels ready)": the WGSL kernels are only compile-checked through WebGPU and every simulation step runs on the CPU solvers. README, `index.html`, `manifest.webmanifest` and `package.json` descriptions say the same.
+- Decks 3 and 7 and the README now state that the breach detectors are computed from live stiffnesses while the instability cue (an alternating-sign acceleration past the threshold) is partly scripted, and that Deck 3 compares `omega_G * dt` to 2.0 while the `.jbeam` parser, trace format and Deck 7 compare `r_i = (omega_G * dt)^2` to 2.0 (a stricter audit bound).
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

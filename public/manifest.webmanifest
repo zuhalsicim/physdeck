@@ -1,7 +1,7 @@
 {
   "name": "PhysDeck: Physical & Systems Simulations",
   "short_name": "PhysDeck",
-  "description": "Seven real-time physical and systems simulations in the browser with WebGPU WGSL kernels and deterministic CPU execution.",
+  "description": "Seven real-time physical and systems simulations in the browser, run by deterministic CPU solvers with WGSL kernels compile-checked through WebGPU.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
