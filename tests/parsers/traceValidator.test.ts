@@ -117,4 +117,19 @@ describe("src/parsers/traceValidator & tracePresets (physdeck.trace.v1 schema & 
       expect(reimported.trace.version).toBe("1.2.0");
     }
   });
+
+  it("labels the zeroth-wedge preset with the maxima of the frames it draws", () => {
+    const trace = getBuiltinTrace("zeroth-wedge")?.trace;
+    const frames = trace?.frames ?? [];
+    const metricValue = (label: string): string =>
+      trace?.metrics?.find((metric) => metric.label === label)?.value ?? "";
+
+    const empirical = /^(\+\d+\.\d{3}) > 0$/u.exec(metricValue("Empirical Wedge Max dV/dt"));
+    const maxValue = Math.max(...frames.flatMap((frame) => frame.values));
+    expect(Number(empirical?.[1])).toBeCloseTo(maxValue, 3);
+
+    const certified = /^(-\d+\.\d{3}) < 0$/u.exec(metricValue("Lean 4 SOS Max dV/dt"));
+    const maxReference = Math.max(...frames.flatMap((frame) => frame.reference ?? []));
+    expect(Number(certified?.[1])).toBeCloseTo(maxReference, 3);
+  });
 });

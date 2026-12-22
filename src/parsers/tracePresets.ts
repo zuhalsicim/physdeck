@@ -76,6 +76,8 @@ export function buildZerothLyapunovWedgeTrace(): TraceParseSuccess {
   const cEmp = 114424.0 / 9837.0;
   const frames = [];
   const angleSamples = 21;
+  let maxEmpirical = Number.NEGATIVE_INFINITY;
+  let maxSos = Number.NEGATIVE_INFINITY;
 
   for (let step = 0; step < 16; step += 1) {
     const radius = 0.04 + step * 0.015;
@@ -97,6 +99,8 @@ export function buildZerothLyapunovWedgeTrace(): TraceParseSuccess {
 
       values.push(Number(dVemp.toFixed(4)));
       reference.push(Number(dVsos.toFixed(4)));
+      maxEmpirical = Math.max(maxEmpirical, dVemp);
+      maxSos = Math.max(maxSos, dVsos);
       if (dVemp > maxPositiveDrift) {
         maxPositiveDrift = dVemp;
       }
@@ -123,8 +127,8 @@ export function buildZerothLyapunovWedgeTrace(): TraceParseSuccess {
     targetDeck: "trace-inspector",
     frames,
     metrics: [
-      { label: "Empirical Wedge Max dV/dt", value: "+0.098 > 0", status: "alarm" },
-      { label: "Lean 4 SOS Max dV/dt", value: "-0.862 < 0", status: "ok" },
+      { label: "Empirical Wedge Max dV/dt", value: `+${maxEmpirical.toFixed(3)} > 0`, status: "alarm" },
+      { label: "Lean 4 SOS Max dV/dt", value: `${maxSos.toFixed(3)} < 0`, status: "ok" },
       { label: "Uniform Grid False Pass", value: "10000 / 10000", status: "warn" },
       { label: "Rational Coercivity d1", value: "327 / 352", status: "ok" },
     ],
