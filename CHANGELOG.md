@@ -8,6 +8,9 @@ All notable changes to PhysDeck are documented in this file. The format follows 
 - Header badge now reads "N WGSL kernels compile · simulation runs on CPU" instead of "WebGPU Active (N WGSL kernels ready)": the WGSL kernels are only compile-checked through WebGPU and every simulation step runs on the CPU solvers. README, `index.html`, `manifest.webmanifest` and `package.json` descriptions say the same.
 - Decks 3 and 7 and the README now state that the breach detectors are computed from live stiffnesses while the instability cue (an alternating-sign acceleration past the threshold) is partly scripted, and that Deck 3 compares `omega_G * dt` to 2.0 while the `.jbeam` parser, trace format and Deck 7 compare `r_i = (omega_G * dt)^2` to 2.0 (a stricter audit bound).
 
+### Fixed
+- The `zeroth-wedge` trace preset now computes both `Max dV/dt` metrics from the frames it draws. The SOS metric was a typed `-0.862` while its reference curve peaks at `-1.132`; the empirical `+0.098` is unchanged.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added
