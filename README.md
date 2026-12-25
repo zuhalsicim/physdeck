@@ -8,6 +8,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-1B6B73.svg" alt="License: Apache-2.0"></a>
 </p>
 
+<p align="center">
+  <a href="https://zuhalsicimkaradavut.com/physdeck/"><img src="docs/physdeck-hero.png" alt="PhysDeck v1.2.0: Interactive WebGPU and CPU physics and precision trace studio" width="100%"></a>
+</p>
+
 PhysDeck is an interactive browser studio, headless TypeScript solver and parser library, and `<physdeck-trace-viewer>` Web Component for inspecting physical and systems invariants in real time. It ships seven WGSL compute kernels next to deterministic CPU solvers; the kernels are only compile-checked through WebGPU, while every simulation step runs on the CPU solvers, so simulation failures from CI, `.jbeam` vehicle files, and Vulkan sub-allocator traces replay side-by-side against their repaired fallbacks without a backend server.
 
 - **Live Web Studio (0-second open):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
