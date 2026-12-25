@@ -1,5 +1,13 @@
 # PhysDeck (`v1.2.0`)
 
+<p>
+  <a href="https://github.com/zuhalsicim/physdeck/releases/latest"><img src="https://img.shields.io/github/v/release/zuhalsicim/physdeck" alt="Latest Release"></a>
+  <a href="https://zuhalsicimkaradavut.com/physdeck/"><img src="https://img.shields.io/badge/Live%20Demo-physdeck-1d4ed8" alt="Live Demo"></a>
+  <a href="https://huggingface.co/spaces/ZuhalSicim/physdeck"><img src="https://img.shields.io/badge/Hugging_Face-Space-yellow" alt="Hugging Face Space"></a>
+  <a href="https://github.com/zuhalsicim/physdeck/actions/workflows/ci.yml"><img src="https://github.com/zuhalsicim/physdeck/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-1B6B73.svg" alt="License: Apache-2.0"></a>
+</p>
+
 PhysDeck is an interactive browser studio, headless TypeScript solver and parser library, and `<physdeck-trace-viewer>` Web Component for inspecting physical and systems invariants in real time. It ships seven WGSL compute kernels next to deterministic CPU solvers; the kernels are only compile-checked through WebGPU, while every simulation step runs on the CPU solvers, so simulation failures from CI, `.jbeam` vehicle files, and Vulkan sub-allocator traces replay side-by-side against their repaired fallbacks without a backend server.
 
 - **Live Web Studio (0-second open):** [https://zuhalsicimkaradavut.com/physdeck/](https://zuhalsicimkaradavut.com/physdeck/)
