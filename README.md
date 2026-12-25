@@ -10,12 +10,12 @@ PhysDeck is an interactive browser studio, headless TypeScript solver and parser
 
 ---
 
-## Where Teams Use PhysDeck
+## What It Is For
 
-1. **Game Physics `2000 Hz` `.jbeam` Hub Stability and Direct-Drive FFB Rattle:** Vehicle physics engineers drag raw BeamNG `.jbeam` JSON or SJSON files onto Deck 7 (or audit them headlessly in CI) to catch multi-spoke wheel-hub assemblies whose pairwise beam ratios pass (`r_pair < 2.0`) while coupled nodal Gershgorin ratios exceed the `2000 Hz` audit bound (`r_i > 2.0`, a conservative threshold; see Scope and Limits), and inspect `> 35 Hz` steering tie-rod rattle on a `500 Hz` Hann-windowed FFT spectrum.
-2. **Vulkan `4 KB` `bufferImageGranularity` Allocator Tracing:** Graphics systems teams replay linear (`VkBuffer`) and optimal-tiled (`VkImage`) allocation logs to isolate `4 KB` and `64 KB` page-aliasing collisions between naive `256 B` sub-allocators and two-sided granularity guards across a `16 MB` (`4,096`-page) arena.
+1. **Game Physics `2000 Hz` `.jbeam` Hub Stability and Direct-Drive FFB Rattle:** Drag raw BeamNG `.jbeam` JSON or SJSON files onto Deck 7 (or audit them headlessly in CI) to catch multi-spoke wheel-hub assemblies whose pairwise beam ratios pass (`r_pair < 2.0`) while coupled nodal Gershgorin ratios exceed the `2000 Hz` audit bound (`r_i > 2.0`, a conservative threshold; see Scope and Limits), and inspect `> 35 Hz` steering tie-rod rattle on a `500 Hz` Hann-windowed FFT spectrum.
+2. **Vulkan `4 KB` `bufferImageGranularity` Allocator Tracing:** Replay linear (`VkBuffer`) and optimal-tiled (`VkImage`) allocation logs to isolate `4 KB` and `64 KB` page-aliasing collisions between naive `256 B` sub-allocators and two-sided granularity guards across a `16 MB` (`4,096`-page) arena.
 3. **Zero-Server CI Visual Failure Replay (`invaria` and `vericore`):** When a Python `invaria` conservation check or a Rust/C `vericore` invariant fails in GitHub Actions, the test log prints a self-contained `https://zuhalsicimkaradavut.com/physdeck/#trace=<base64url>` permalink that opens directly into candidate-vs-repaired scrubbing in any reviewer's browser.
-4. **Inverse-Problem Overfitting and Mixed-Precision Stagnation Diagnostics:** Scientific computing engineers test sparse-angle Radon tomography against the Morozov discrepancy noise floor (`||A x - b||_2 >= tau * sqrt(M) * sigma`) and measure IEEE-754 `float32` sub-half-ULP update loss on `288.15 K` atmospheric stencils alongside shifted-anomaly `float32` state representations.
+4. **Inverse-Problem Overfitting and Mixed-Precision Stagnation Diagnostics:** Test sparse-angle Radon tomography against the Morozov discrepancy noise floor (`||A x - b||_2 >= tau * sqrt(M) * sigma`) and measure IEEE-754 `float32` sub-half-ULP update loss on `288.15 K` atmospheric stencils alongside shifted-anomaly `float32` state representations.
 
 ---
 
