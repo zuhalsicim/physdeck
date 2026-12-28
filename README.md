@@ -145,6 +145,14 @@ npm run build          # Build static dist/ bundle with relative ./assets/ paths
 
 ---
 
+## Related Verification & Scientific Computing Suites
+
+- **Blackwell `sm_120` Precision Atlas & Interactive Browser Labs:** [Blackwell sm_120 Atlas](https://zuhalsicimkaradavut.com/blackwell-atlas/) · [Raw HF Dataset](https://huggingface.co/datasets/ZuhalSicim/blackwell-sciml-precision-bench) · [All Interactive Labs & Portfolio](https://zuhalsicimkaradavut.com/)
+- **Core Suites:** [invaria](https://github.com/zuhalsicim/invaria) (`v1.3.0`) · [sql-rewrite-scorecard](https://github.com/zuhalsicim/sql-rewrite-scorecard) (`v1.8.0`, [Interactive SQL 3VL Lab](https://zuhalsicimkaradavut.com/sql-null/)) · [vericore](https://github.com/zuhalsicim/vericore) ([WASM Kernel](https://zuhalsicimkaradavut.com/vericore/)) · [tunnel-taught](https://github.com/zuhalsicim/tunnel-taught) ([WebGPU Wind Tunnel](https://zuhalsicimkaradavut.com/tunnel-taught/)) · [when-tests-pass](https://github.com/zuhalsicim/when-tests-pass) ([WASM Mysteries](https://zuhalsicimkaradavut.com/when-tests-pass/)) · [physdeck](https://github.com/zuhalsicim/physdeck)
+- **Blackwell `sm_120` Domain Audits:** [volumetric-dose-audit](https://github.com/zuhalsicim/volumetric-dose-audit) · [qec-lindblad-audit](https://github.com/zuhalsicim/qec-lindblad-audit) · [causal-tipping-audit](https://github.com/zuhalsicim/causal-tipping-audit) · [federated-clinical-audit](https://github.com/zuhalsicim/federated-clinical-audit) · [ecmwf-s2s-quest](https://github.com/zuhalsicim/ecmwf-s2s-quest)
+
+If this project helped catch a silent bug or inspired a check in your workflow, starring the repository helps others find it. More interactive labs and write-ups live at [zuhalsicimkaradavut.com](https://zuhalsicimkaradavut.com/).
+
 ## License and Citation
 
 Licensed under the [Apache License, Version 2.0](./LICENSE) (see [`NOTICE`](./NOTICE)). Citation metadata is provided in [`CITATION.cff`](./CITATION.cff) (ORCID: `0009-0008-0228-3282`).
