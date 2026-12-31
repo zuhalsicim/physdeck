@@ -20,6 +20,20 @@ import { syncRetinaCanvasSize } from "../../src/render/index.ts";
 import { installMockCanvas2d } from "../helpers/mockCanvas.ts";
 
 describe("src/decks, src/ui studio integration, headless barrel, and architectural invariants", () => {
+  it("publishes the studio, source and author before JavaScript starts", () => {
+    const source = fs.readFileSync(path.resolve("index.html"), "utf8");
+    const page = new DOMParser().parseFromString(source, "text/html");
+    expect(page.querySelectorAll("#app h1")).toHaveLength(1);
+    expect(page.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://zuhalsicimkaradavut.com/physdeck/",
+    );
+    expect(page.querySelector('a[href="https://zuhalsicimkaradavut.com/cv/"]')).not.toBeNull();
+    expect(page.querySelector('a[href="https://github.com/zuhalsicim/physdeck"]')).not.toBeNull();
+    expect(page.querySelector('meta[property="og:image"]')?.getAttribute("content")).toMatch(
+      /\/og\/physdeck\.png$/,
+    );
+  });
+
   afterEach(() => {
     window.location.hash = "";
     delete document.documentElement.dataset.theme;
@@ -75,6 +89,21 @@ describe("src/decks, src/ui studio integration, headless barrel, and architectur
       expect(seedInput?.value).toBe("42");
       expect(details?.open).toBe(false);
       expect(topbarToast).not.toBeNull();
+
+      const params = root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+        'input[type="range"][data-param-key], select[data-param-key]',
+      );
+      expect(params.length).toBeGreaterThan(0);
+      for (const field of params) {
+        expect(field.labels?.[0]?.textContent.trim()).toBeTruthy();
+      }
+      const stack = root.querySelector<HTMLButtonElement>('[data-stack="jbeam"]');
+      expect(stack?.getAttribute("aria-pressed")).toBe("false");
+      stack?.click();
+      expect(stack?.getAttribute("aria-pressed")).toBe("true");
+      expect(root.querySelectorAll('.integration-tab[aria-pressed="true"]')).toHaveLength(1);
+      expect(root.querySelector<HTMLElement>("#integration-snippet")?.tabIndex).toBe(0);
+      root.querySelector<HTMLButtonElement>('[data-stack="python"]')?.click();
 
       // Verify frozen cross-suite links to VeriCore and Invaria
       const suiteLinks = Array.from(

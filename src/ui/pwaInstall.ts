@@ -35,7 +35,6 @@ export function bindThemeToggle(themeBtn: HTMLButtonElement): void {
   const syncLabel = (): void => {
     const current = resolveEffectiveTheme();
     themeBtn.textContent = current === "dark" ? "Light theme" : "Dark theme";
-    themeBtn.setAttribute("aria-pressed", current === "dark" ? "true" : "false");
   };
   syncLabel();
 

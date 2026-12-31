@@ -137,7 +137,7 @@ export function bindStackIntegrationTabs(
     for (const btn of tabBtns) {
       const isSelected = btn.dataset.stack === activeKey;
       btn.classList.toggle("active", isSelected);
-      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
     }
   };
   syncView();

@@ -1,6 +1,27 @@
 /* Copyright 2026 Zuhal Karadavut */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+.studio-intro {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 3.5rem);
+  border-top: 2px solid var(--teal);
+  line-height: 1.65;
+  font-family: var(--font-serif);
+}
+
+.studio-intro h1 {
+  margin: 1.5rem 0 1rem;
+  font-size: clamp(1.8rem, 5vw, 2.8rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.studio-intro a {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
 .studio-shell {
   display: grid;
   grid-template-rows: auto auto 1fr;

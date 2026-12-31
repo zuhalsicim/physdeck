@@ -100,6 +100,7 @@ export function renderParameterControls(args: {
   for (const ctrl of controls) {
     const wrap = document.createElement("div");
     wrap.className = "control-item";
+    const fieldId = `deck-param-${ctrl.key}`;
 
     if (ctrl.kind === "slider") {
       const current =
@@ -109,14 +110,16 @@ export function renderParameterControls(args: {
       const unitSuffix = ctrl.unit ? ` ${ctrl.unit}` : "";
       const labelRow = document.createElement("div");
       labelRow.className = "control-label-row";
-      const nameSpan = document.createElement("span");
-      nameSpan.textContent = ctrl.label;
+      const nameLabel = document.createElement("label");
+      nameLabel.htmlFor = fieldId;
+      nameLabel.textContent = ctrl.label;
       const valSpan = document.createElement("span");
       valSpan.className = "control-val";
       valSpan.textContent = `${formatSliderValue(current, ctrl.step)}${unitSuffix}`;
-      labelRow.append(nameSpan, valSpan);
+      labelRow.append(nameLabel, valSpan);
 
       const input = document.createElement("input");
+      input.id = fieldId;
       input.type = "range";
       input.min = String(ctrl.min);
       input.max = String(ctrl.max);
@@ -135,11 +138,13 @@ export function renderParameterControls(args: {
         typeof activeParams[ctrl.key] === "string"
           ? (activeParams[ctrl.key] as string)
           : (ctrl.options[0]?.value ?? "");
-      const labelRow = document.createElement("div");
+      const labelRow = document.createElement("label");
       labelRow.className = "control-label-row";
+      labelRow.htmlFor = fieldId;
       labelRow.textContent = ctrl.label;
 
       const select = document.createElement("select");
+      select.id = fieldId;
       select.dataset.paramKey = ctrl.key;
       for (const opt of ctrl.options) {
         const o = document.createElement("option");

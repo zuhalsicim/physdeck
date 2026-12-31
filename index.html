@@ -9,11 +9,56 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="PhysDeck" />
-    <title>PhysDeck: Seven Interactive Physical and Systems Simulations | Zuhal Karadavut</title>
-    <meta
-      name="description"
-      content="Seven real-time browser simulations running on deterministic CPU solvers, each with a WGSL compute kernel that is compile-checked through WebGPU, across fluid dynamics, reversible lattice gas, 2000 Hz soft-body suspension stability, Vulkan VRAM sub-allocation, sparse Radon tomography, IEEE-754 float32 rounding, and cross-suite trace inspection."
-    />
+    <title>PhysDeck | Interactive physics simulations | Zuhal Karadavut</title>
+    <meta name="description" content="Explore fluid flow, suspension stability, tomography and floating-point rounding in seven browser simulations built by Zuhal Karadavut." />
+    <meta name="author" content="Zuhal Karadavut" />
+    <link rel="canonical" href="https://zuhalsicimkaradavut.com/physdeck/" />
+    <link rel="author" href="https://zuhalsicimkaradavut.com/" />
+    <link rel="describedby" type="text/plain" href="https://zuhalsicimkaradavut.com/llms.txt" title="Portfolio summary" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PhysDeck | Interactive physics simulations | Zuhal Karadavut" />
+    <meta property="og:url" content="https://zuhalsicimkaradavut.com/physdeck/" />
+    <meta property="og:description" content="Explore fluid flow, suspension stability, tomography and floating-point rounding in seven browser simulations built by Zuhal Karadavut." />
+    <meta property="og:image" content="https://zuhalsicimkaradavut.com/og/physdeck.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PhysDeck by Zuhal Karadavut. Seven interactive physics simulations." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image:alt" content="PhysDeck by Zuhal Karadavut. Seven interactive physics simulations." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://zuhalsicimkaradavut.com/physdeck/#page",
+        "url": "https://zuhalsicimkaradavut.com/physdeck/",
+        "name": "PhysDeck | Interactive physics simulations | Zuhal Karadavut",
+        "description": "Explore fluid flow, suspension stability, tomography and floating-point rounding in seven browser simulations built by Zuhal Karadavut.",
+        "inLanguage": "en",
+        "image": "https://zuhalsicimkaradavut.com/og/physdeck.png",
+        "author": {
+          "@type": "Person",
+          "@id": "https://zuhalsicimkaradavut.com/#person",
+          "name": "Zuhal Karadavut",
+          "url": "https://zuhalsicimkaradavut.com/"
+        },
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://zuhalsicimkaradavut.com/#website",
+          "url": "https://zuhalsicimkaradavut.com/",
+          "name": "Zuhal Karadavut"
+        },
+        "about": {
+          "@type": "SoftwareSourceCode",
+          "name": "PhysDeck",
+          "codeRepository": "https://github.com/zuhalsicim/physdeck",
+          "programmingLanguage": [
+            "TypeScript",
+            "WGSL"
+          ]
+        }
+      }
+    </script>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -29,7 +74,28 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="studio-intro">
+        <nav class="breadcrumb" aria-label="Project links">
+          <a href="https://zuhalsicimkaradavut.com/">Zuhal Karadavut</a>
+          <span aria-hidden="true">/</span>
+          <span class="nav-current">PhysDeck</span>
+          <a href="https://zuhalsicimkaradavut.com/cv/">CV</a>
+          <a href="https://github.com/zuhalsicim/physdeck">GitHub</a>
+        </nav>
+        <h1>Seven simulations you can inspect one step at a time</h1>
+        <p>
+          I built PhysDeck to make numerical errors visible. Slow down a fluid simulation,
+          change the suspension settings or inspect a float32 rounding step. Every example can
+          run on the CPU.
+        </p>
+        <p>
+          The interactive controls need JavaScript. You can also read the
+          <a href="https://github.com/zuhalsicim/physdeck#readme">solver notes</a>
+          or explore the <a href="https://zuhalsicimkaradavut.com/for-games/">physics examples</a>.
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

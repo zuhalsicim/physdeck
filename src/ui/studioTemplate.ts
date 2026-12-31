@@ -10,18 +10,20 @@ export const STUDIO_SHELL_HTML = `
           <span class="nav-sep" aria-hidden="true">/</span>
           <span class="nav-current">PhysDeck</span>
           <span class="nav-sep" aria-hidden="true">&middot;</span>
+          <a href="https://zuhalsicimkaradavut.com/cv/" target="_blank" rel="noopener noreferrer">CV</a>
+          <span class="nav-sep" aria-hidden="true">&middot;</span>
           <a href="https://github.com/zuhalsicim/physdeck" target="_blank" rel="noopener noreferrer">GitHub</a>
           <span class="nav-sep" aria-hidden="true">&middot;</span>
           <a href="https://huggingface.co/spaces/ZuhalSicim/physdeck" target="_blank" rel="noopener noreferrer">Hugging Face Space</a>
         </nav>
         <div class="topbar-controls">
           <button id="install-btn" class="btn btn-quiet" type="button" hidden>Install offline app</button>
-          <button id="theme-btn" class="btn btn-quiet" type="button" aria-label="Toggle color theme">Dark theme</button>
+          <button id="theme-btn" class="btn btn-quiet" type="button">Dark theme</button>
         </div>
       </div>
       <div class="topbar-main">
         <div class="brand-group">
-          <h1>Seven Interactive Physical and Systems Simulations</h1>
+          <h1>Seven simulations you can inspect one step at a time</h1>
           <p class="brand-lede">Switch between seven real-time browser simulations with keys 1 to 7, Space to pause, S to single-step, and R to reset.</p>
         </div>
         <div class="hud-strip">
@@ -104,7 +106,7 @@ export const STUDIO_SHELL_HTML = `
         <section class="integration-card" aria-label="Integrate into your stack">
           <div class="integration-head">
             <span class="integration-eyebrow">Integrate into your stack (3-line drop-in)</span>
-            <div class="integration-tabs" role="tablist" aria-label="Target stack">
+            <div class="integration-tabs" role="group" aria-label="Target stack">
               <button type="button" class="integration-tab active" data-stack="python">Python / PyTorch / JAX / Warp</button>
               <button type="button" class="integration-tab" data-stack="jbeam">BeamNG / Sim-Racing (.jbeam)</button>
               <button type="button" class="integration-tab" data-stack="vulkan">Vulkan / Rust / C++20</button>
@@ -112,7 +114,7 @@ export const STUDIO_SHELL_HTML = `
             </div>
             <button id="copy-stack-btn" class="btn btn-quiet" type="button">Copy snippet</button>
           </div>
-          <pre id="integration-snippet" class="integration-pre"></pre>
+          <pre id="integration-snippet" class="integration-pre" tabindex="0"></pre>
         </section>
         <details class="inspector-card">
           <summary>Governing equation &amp; WGSL kernel (compiled, not dispatched)</summary>
